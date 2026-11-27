@@ -1,6 +1,6 @@
 # Install the Sprint Exit preview
 
-**Live installation status:** Production v2.1.0 was deployed on Nov 27, 2026 at 07:10:05 UTC. The production app passed the Jira health check on both test sites. The separate-caller read tests remain open.
+**Live installation status:** Production v2.1.0 was deployed on Nov 27, 2026 at 07:10:05 UTC. The production app passed the Jira health check on both test sites. The separate caller completed the permitted probe and the Jira page-level denial check on Site A.
 
 ## For the app owner
 

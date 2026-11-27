@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. The first Forge caller read completed. Restricted-caller behavior and a general destination-eligibility rule still need evidence.
+**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. The first Forge caller read completed. The separate caller passed the permitted probe and was blocked at the Jira access boundary during the denied run. Per-route denial responses and a general destination-eligibility rule remain unverified.
 
 ## Site A fixture
 
@@ -17,7 +17,18 @@ This initial run uses two filters over one company-managed Scrum space, Sprint E
 
 The Jira connector confirmed that both boards list active sprint 1 and future sprint 2. Both have identical ordered status mappings (To Do 10003, In Progress 3, Done 10004). Sprint 1 returned SEL-1, SEL-2 and SEL-3 on the SEL board and SEL-1 and SEL-3 on Mobile. The future controls are Broad Control (ID 3, origin board 2) and Mobile Control (ID 4, origin board 3).
 
-Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. First caller verified in the live Sprint Exit Dev page on Site A. Development v2.1.0 displayed “Collected for fixture validation” with no reason code. This confirms the probe completed its reads and pagination checks for this caller. The Site B production install and health check passed, as reported by Anmol. The permitted and denied reads still require a separate active licensed non-admin caller. Anmol reported one licensed Jira user on Site B. Invited external demo or bot entries did not provide a usable second account.
+Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. First caller verified in the live Sprint Exit Dev page on Site A. Development v2.1.0 displayed “Collected for fixture validation” with no reason code. This confirms the probe completed its reads and pagination checks for this caller. The Site B production install and health check passed, as reported by Anmol. Anmol completed the separate-caller check on Site A with a licensed non-admin caller.
+
+## Separate-caller results
+
+Anmol reported the following observations on Site A using the same licensed non-admin account:
+
+| Run | Observed result |
+| --- | --- |
+| Permitted | After filter 10002 was shared with SEL, the development page displayed “Collected for fixture validation.” The result repeated under the restricted scheme while the caller retained access. |
+| Denied | After Browse access was restricted, the caller could open neither SEL-1 nor the app page. No SEL data was visible. |
+
+The denied run establishes that Jira blocked access at the page and issue boundary. Because Jira blocked the app page, this run yielded no Forge response codes for individual routes. No sprint was closed. Task 2 remains on hold.
 
 ## Build the disposable fixture
 
