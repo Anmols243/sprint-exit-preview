@@ -43,7 +43,7 @@ Run the requests below as each signed-in Jira caller on the Forge project page. 
 
 3. For an unshared app, add the two licensed Jira users to this disposable Forge app as contributors with the Viewer role. Keep their Jira roles and grants from the fixture. In separate browser profiles, sign in as each caller, open the installed development project page from the Mobile project, and approve **Allow access** if prompted. Confirm each caller can open the page and issue a known permitted Mobile read before collecting any denied results. An app access or consent failure blocks the probe for that caller. [Forge distribution rules](https://developer.atlassian.com/platform/forge/distribute-your-apps/) · [Forge contributor roles](https://developer.atlassian.com/platform/forge/manage-app-contributors/) · [Forge caller authorization](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/)
 
-Read the resulting diagnostics from each caller's browser console. The probe prints response statuses and selected fixture fields. It follows pagination and stops if the distinct-issue limit is exceeded. Keep console evidence local to the fixture operator.
+Read the resulting diagnostics from each caller's browser console. The probe prints response statuses and selected fixture fields. It stops with an **Incomplete** result if it needs more than 100 requests for one caller run or exceeds the distinct-issue limit. Treat contradictory pagination or a page that ends before the reported total as incomplete evidence. Keep console evidence local to the fixture operator.
 
 ~~~ts
 useEffect(() => {
@@ -63,16 +63,25 @@ useEffect(() => {
 
   async function collect() {
     const seenIssues = new Set<string>()
+    const requestBudget = 100
+    let requestCount = 0
     for (const path of paths) {
       const requested = new Set<string>()
       let page = path
+      let offset = 0
+      let expectedTotal: number | undefined
 
       while (page) {
+        if (requestCount >= requestBudget) {
+          console.warn(path, 'Incomplete: request budget exhausted')
+          return
+        }
         if (requested.has(page)) {
           console.warn(path, 'Incomplete: repeated page')
           break
         }
         requested.add(page)
+        requestCount += 1
 
         const response = await requestJira(page, { headers: { Accept: 'application/json' } })
         if (!response.ok) {
@@ -111,16 +120,37 @@ useEffect(() => {
         })
 
         const separator = path.includes('?') ? '&' : '?'
-        const nextOffset = data.startAt + (values?.length ?? 0)
         page = ''
-        if (data.isLast === true) continue
-        if (data.nextPageToken) {
-          page = `${path}${separator}nextPageToken=${encodeURIComponent(data.nextPageToken)}`
-        } else if (values?.length && Number.isInteger(data.startAt) &&
-          (data.isLast === false || (Number.isInteger(data.total) && nextOffset < data.total))) {
-          page = `${path}${separator}startAt=${nextOffset}`
-        } else if (data.isLast === false || (issues && data.isLast !== true)) {
-          console.warn(path, 'Incomplete: missing pagination marker')
+        if (issues) {
+          if (data.isLast === true && !data.nextPageToken) continue
+          if (data.isLast !== true && data.nextPageToken) {
+            page = `${path}${separator}nextPageToken=${encodeURIComponent(data.nextPageToken)}`
+          } else {
+            console.warn(path, 'Incomplete: inconsistent token pagination')
+          }
+        } else if (Array.isArray(data.values)) {
+          if (Number.isInteger(data.total)) {
+            if (expectedTotal !== undefined && data.total !== expectedTotal) {
+              console.warn(path, 'Incomplete: offset page total changed')
+              break
+            }
+            expectedTotal = data.total
+          }
+
+          const nextOffset = offset + values.length
+          const hasMore = expectedTotal === undefined ? !data.isLast : nextOffset < expectedTotal
+          if (data.startAt !== offset ||
+            (expectedTotal !== undefined && nextOffset > expectedTotal) ||
+            (data.isLast === true && hasMore) ||
+            (data.isLast === false && !hasMore) ||
+            (hasMore && (nextOffset === offset || (expectedTotal === undefined && data.isLast !== false)))) {
+            console.warn(path, 'Incomplete: inconsistent offset pagination')
+          } else if (hasMore) {
+            offset = nextOffset
+            page = `${path}${separator}startAt=${offset}`
+          }
+        } else if (requested.size > 1 || data.isLast === false || data.nextPageToken) {
+          console.warn(path, 'Incomplete: missing paginated response data')
         }
       }
     }
