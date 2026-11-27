@@ -1,0 +1,129 @@
+import { expect, it, vi } from 'vitest'
+import { handler } from '../src/index'
+import { capturePreview, listChoices } from '../src/jira/capture'
+import { jiraGetAsCaller } from '../src/jira/transport'
+import { jira, selection, trustedEvidence } from './fixtures/shared-sprint'
+
+const requestJira = vi.hoisted(() => vi.fn())
+vi.mock(import('@forge/api'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, default: { ...actual.default, asUser: () => ({ requestJira }) } }
+})
+
+it.each([
+  ['page-two-403', { state: 'unavailable', reason: 'access' }],
+  ['page-two-500', { state: 'incomplete', reasons: ['page-failed'] }],
+  ['ambiguous-empty-board', { state: 'incomplete', reasons: ['membership-unverified'] }],
+  ['verified-empty-board', { state: 'ready', capture: { boards: [{ memberIds: [] }, {}] } }],
+  ['repeated-page-token', { state: 'incomplete', reasons: ['pagination-invalid'] }],
+  ['201-visible-issues', { state: 'incomplete', reasons: ['issue-limit'] }],
+  ['different-ordered-status-maps', { state: 'incomplete', reasons: ['mapping-mismatch'] }],
+  ['one-board-offers-same-name-different-id', { state: 'incomplete', reasons: ['destination-unverified'] }],
+  ['board-status-conflicts-with-sprint-read', { state: 'stale', reason: 'inputs-changed' }],
+  ['board-filter-changed-during-capture', { state: 'stale', reason: 'inputs-changed' }],
+  ['sprint-closed-during-capture', { state: 'stale', reason: 'sprint-closed' }],
+  ['missing-sprint-wide-issue', { state: 'stale', reason: 'inputs-changed' }],
+  ['wrong-sprint-id', { state: 'stale', reason: 'inputs-changed' }],
+  ['team-managed', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
+  ['missing-project-style', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
+  ['duplicate-mapping', { state: 'incomplete', reasons: ['mapping-invalid'] }],
+  ['denied-board', { state: 'unavailable', reason: 'access' }],
+  ['throws', { state: 'incomplete', reasons: ['page-failed'] }],
+] as const)('handles %s', async (scenario, expected) => {
+  const result = await capturePreview(jira(scenario), selection, trustedEvidence(scenario))
+  if (expected.state === 'ready') expect(result).toMatchObject(expected)
+  else expect(result).toEqual(expected)
+})
+
+it('reads the second page by token and joins by issue and sprint ID', async () => {
+  const calls: Parameters<typeof jira>[1] = []
+  const result = await capturePreview(jira('two-pages-with-duplicate-sprint-names', calls), selection, trustedEvidence())
+  expect(result).toMatchObject({ state: 'ready', capture: {
+    selection, issues: [{ id: '10001' }, { id: '10002' }, { id: '10003' }],
+    boards: [
+      { columns: [['1', '2'], ['3']], memberIds: ['10001', '10003'] },
+      { columns: [['1', '2'], ['3']], memberIds: ['10001', '10002', '10003'] },
+    ],
+  } })
+  expect(calls).toContainEqual(['/rest/software/1.0/sprint/107/issue', expect.objectContaining({
+    nextPageToken: 'opaque token+/=',
+    fields: 'project,status,issuetype,parent,sprint,subtasks',
+  })])
+})
+
+it('allows exactly 200 distinct caller-visible issues across all three reads', async () => {
+  const result = await capturePreview(jira('200-visible-issues'), selection, trustedEvidence())
+  expect(result.state).toBe('ready')
+  if (result.state === 'ready') expect(result.capture.issues).toHaveLength(200)
+})
+
+it('does not accept a matching future ID without trusted evidence', async () => {
+  expect(await capturePreview(jira(), selection)).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+  expect(await listChoices(jira(), selection)).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+})
+
+it('pages boards and shared sprints and returns only the evidenced destination ID', async () => {
+  const get = jira()
+  const boards = [{ id: '21', label: 'Mobile' }, { id: '22', label: 'All Engineering' }]
+  expect(await listChoices(get, {})).toEqual({ state: 'ready', boards, activeSprints: [], futureSprints: [] })
+  expect(await listChoices(get, { boardIds: selection.boardIds })).toEqual({
+    state: 'ready', boards, activeSprints: [{ id: '107', label: 'Shared Sprint' }], futureSprints: [],
+  })
+  expect(await listChoices(get, selection, trustedEvidence())).toEqual({
+    state: 'ready', boards, activeSprints: [{ id: '107', label: 'Shared Sprint' }],
+    futureSprints: [{ id: '108', label: 'Next Sprint' }],
+  })
+})
+
+it('validates untrusted Jira IDs before running requests', async () => {
+  const calls: Parameters<typeof jira>[1] = []
+  expect(await listChoices(jira('default', calls), { boardIds: ['../21', '22'] })).toEqual({
+    state: 'incomplete', reasons: ['invalid-selection'],
+  })
+  expect(calls).toHaveLength(0)
+})
+it('bounds a Jira read that never resolves', async () => {
+  vi.useFakeTimers()
+  try {
+    const pending = capturePreview(() => new Promise(() => {}), selection, trustedEvidence())
+    await vi.advanceTimersByTimeAsync(22_000)
+    expect(await pending).toEqual({ state: 'incomplete', reasons: ['page-failed'] })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('encodes opaque query values and rejects unsupported GET paths in the caller adapter', async () => {
+  requestJira.mockResolvedValueOnce({ status: 403, json: () => { throw new Error('Access denied body') } })
+  const get = jiraGetAsCaller()
+  const result = await get('/rest/software/1.0/board/21/sprint/107/issue', { nextPageToken: 'opaque +/?=&' })
+  expect(result).toEqual({ status: 403, body: undefined })
+  expect(requestJira).toHaveBeenLastCalledWith(
+    expect.objectContaining({ value: '/rest/software/1.0/board/21/sprint/107/issue?nextPageToken=opaque+%2B%2F%3F%3D%26' }),
+    { method: 'GET', headers: { Accept: 'application/json' } },
+  )
+  requestJira.mockClear()
+  await expect(get('/rest/agile/1.0/board/../21')).rejects.toThrow('Unsupported Jira read')
+  await expect(get('/rest/api/3/issue/10001')).rejects.toThrow('Unsupported Jira read')
+  expect(requestJira).not.toHaveBeenCalled()
+})
+
+it('exposes only projected choices and ignores caller-supplied eligibility in the resolver', async () => {
+  const get = jira()
+  requestJira.mockImplementation(async ({ value }: { value: string }) => {
+    const url = new URL(value, 'https://jira.invalid')
+    const { status, body } = await get(url.pathname, Object.fromEntries(url.searchParams))
+    return { status, json: async () => body }
+  })
+  const context = {} as Parameters<typeof handler>[0]['context']
+  expect(await handler({ context, call: { functionKey: 'listChoices' } })).toEqual({
+    state: 'ready',
+    boards: [{ id: '21', label: 'Mobile' }, { id: '22', label: 'All Engineering' }],
+    activeSprints: [],
+    futureSprints: [],
+  })
+  expect(await handler({ context, call: {
+    functionKey: 'listChoices',
+    payload: { ...selection, destinationEligible: true, evidence: { destinationEligible: true } },
+  } })).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+})

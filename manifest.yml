@@ -20,6 +20,13 @@ permissions:
     - read:sprint:jira-software
     - read:issue-details:jira
     - read:jql:jira
+    - read:filter:jira
+    - read:group:jira
+    - read:project-role:jira
+    - read:user:jira
+    - read:application-role:jira
+    - read:avatar:jira
+    - read:issue-type-hierarchy:jira
 app:
   runtime:
     name: nodejs24.x
