@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. The first Forge caller read completed. The separate caller passed the permitted probe and was blocked at the Jira access boundary during the denied run. Per-route denial responses and a general destination-eligibility rule remain unverified.
+**Live acceptance: passed, as reported by Anmol.** Site A production health, the shared native destination, the permitted Forge probe, and both Jira page-level and Forge API-level denial were observed. A route-by-route denial matrix and a general destination-eligibility rule remain unverified.
 
 ## Site A fixture
 
@@ -28,7 +28,9 @@ Anmol reported the following observations on Site A using the same licensed non-
 | Permitted | After filter 10002 was shared with SEL, the development page displayed “Collected for fixture validation.” The result repeated under the restricted scheme while the caller retained access. |
 | Denied | After Browse access was restricted, the caller could open neither SEL-1 nor the app page. No SEL data was visible. |
 
-The denied run establishes that Jira blocked access at the page and issue boundary. Because Jira blocked the app page, this run yielded no Forge response codes for individual routes. No sprint was closed. Task 2 remains on hold.
+The SEL run establishes page- and issue-level denial. Anmol then opened the probe from the accessible KAN space, where its reads still targeted the SEL fixture. The non-Member caller saw “Incomplete (HTTP_404).” The Member comparison run saw “Collected for fixture validation.” This confirms the aggregate Forge probe surfaced an API denial. The recorded output does not identify the rejected route or report a result for every route.
+
+Anmol reported the live results against revision `65acfe5`. The later follow-up review still records an open success-path validation finding for malformed HTTP 200 board metadata and configuration responses. No sprint was closed. Task 2 remains on hold.
 
 ## Build the disposable fixture
 
