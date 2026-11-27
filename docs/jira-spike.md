@@ -5,8 +5,8 @@
 ## Build the disposable fixture
 
 1. Create two company-managed software projects, Mobile (`MOB`) and Platform (`PLAT`). Confirm the management type in each project's menu. Create two Scrum boards with saved filters. Use `project = MOB ORDER BY Rank ASC` for **Mobile** and `project in (MOB, PLAT) ORDER BY Rank ASC` for **All Engineering**.
-2. Configure a rightmost Done column on each board and record the actual status IDs it maps to. On All Engineering, create one active sprint named **Sprint Exit Shared**. Give it an open Mobile issue, an open Platform issue, and a Done Mobile issue. Verify both boards identify the active sprint by the same numeric ID. Capture the sprint ID and origin board ID once and record each board's observations separately.
-3. Create **Sprint Exit Shared Next** on All Engineering as a future sprint. Add one disposable Mobile issue to this future sprint so it can appear on both boards. Create a separate empty future sprint on each board with a unique name for controls. Capture their IDs as well as their display names. This tests whether a future sprint's presence, origin board, or issue membership correlates with native choices. [Atlassian guidance on sprint visibility](https://support.atlassian.com/jira/kb/sprints-not-showing-up-on-the-scrum-board/)
+2. Give both boards identical ordered columns and the same set of status IDs mapped to each corresponding column, including the rightmost Done column. Verify this with both configuration reads. On All Engineering, create one active sprint named **Sprint Exit Shared**. Add three standard issues with no subtasks, one open Mobile issue, one open Platform issue, and one Done Mobile issue. Verify both boards identify the active sprint by the same numeric ID. Capture the sprint ID and origin board ID once and record each board's observations separately.
+3. Create **Sprint Exit Shared Next** on All Engineering as a future sprint. Add one disposable standard Mobile issue with no subtasks so the future sprint can appear on both boards. Create a separate empty future sprint on each board with a unique name for controls. Capture their IDs as well as their display names. This tests whether a future sprint's presence, origin board, or issue membership correlates with native choices. [Atlassian guidance on sprint visibility](https://support.atlassian.com/jira/kb/sprints-not-showing-up-on-the-scrum-board/)
 4. Use a licensed Jira user with access to both filters and projects and permission to open Complete sprint on both boards. For a restricted comparison, use a second licensed Jira user with Mobile access and no Platform Browse permission or All Engineering filter access. Record each user's actual grants, including any issue security. Use a non-admin restricted user so administrator visibility does not mask missing access.
 
 | Fixture | ID to record | Display value to record separately |
@@ -20,7 +20,7 @@
 
 ## Run the caller reads
 
-Run the requests below as each signed-in Jira caller on the Forge project page. Use `requestJira` from `@forge/bridge`, which uses the current user's identity. Use the same input IDs with both callers and capture each HTTP status and the returned IDs or denial. Offset pages use `startAt` and `maxResults`. Advance until the full result is collected. The enhanced issue endpoints use `nextPageToken`. Follow every returned token and deduplicate issue IDs. [Forge bridge](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/) · [Board API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/) · [Sprint API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/)
+Run the requests below as each signed-in Jira caller on the Forge project page. Use `requestJira` from `@forge/bridge`, which uses the current user's identity. Keep the input IDs fixed. Follow `startAt` and `maxResults` on offset-paginated routes and `nextPageToken` on the enhanced issue routes. Track the union of distinct caller-visible issue IDs across the sprint-wide set and both intersections for each run. Stop at the 201st distinct issue, mark the result **Incomplete**, and suppress issue keys, counts and movement estimates. At 200 or fewer, the result still requires complete pagination. [Forge bridge](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/) · [Board API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/) · [Sprint API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/)
 
 | Read | GET path | Required scopes | Evidence |
 | --- | --- | --- | --- |
@@ -31,7 +31,19 @@ Run the requests below as each signed-in Jira caller on the Forge project page. 
 | Sprint-wide issue set | `/rest/software/1.0/sprint/{activeId}/issue?fields=project,status,issuetype,parent,sprint` | `read:sprint:jira-software`, `read:issue-details:jira`, `read:jql:jira` | Caller-visible issue IDs with project and status IDs |
 | Both board intersections | `/rest/software/1.0/board/{boardId}/sprint/{activeId}/issue?fields=project,status,issuetype,parent,sprint` | `read:sprint:jira-software`, `read:issue-details:jira`, `read:jql:jira` | Caller-visible issue IDs belonging to this sprint on each board |
 
-To collect the reads without changing the production preview, temporarily import `requestJira` beside `invoke` in `src/frontend/index.tsx` in a local copy. Replace the sample ID values with the recorded values and add the following effect inside `App`. Deploy that copy to development and read the responses from that project's browser console. Request subsequent pages with the pagination values from the first responses. Keep only sanitized fixture data in the evidence.
+### Install the probe on the fixture site
+
+1. In a local copy, import `requestJira` beside `invoke` in `src/frontend/index.tsx`. Replace the sample IDs below with those from the fixture and add the effect inside `App`.
+2. As the Forge app owner or authorized contributor, deploy and install the same development environment on the disposable fixture site. Use the site's actual hostname in place of `<fixture-site>`. Add `--upgrade` to the install command if the environment is already installed and Jira needs to approve changed scopes. [Forge environments](https://developer.atlassian.com/platform/forge/environments-and-versions/) · [Forge install](https://developer.atlassian.com/platform/forge/cli-reference/install/)
+
+   ~~~sh
+   forge deploy --environment development
+   forge install --environment development --site <fixture-site> --product jira
+   ~~~
+
+3. For an unshared app, add the two licensed Jira users to this disposable Forge app as contributors with the Viewer role. Keep their Jira roles and grants from the fixture. In separate browser profiles, sign in as each caller, open the installed development project page from the Mobile project, and approve **Allow access** if prompted. Confirm each caller can open the page and issue a known permitted Mobile read before collecting any denied results. An app access or consent failure blocks the probe for that caller. [Forge distribution rules](https://developer.atlassian.com/platform/forge/distribute-your-apps/) · [Forge contributor roles](https://developer.atlassian.com/platform/forge/manage-app-contributors/) · [Forge caller authorization](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/)
+
+Read the resulting diagnostics from each caller's browser console. The probe prints response statuses and selected fixture fields. It follows pagination and stops if the distinct-issue limit is exceeded. Keep console evidence local to the fixture operator.
 
 ~~~ts
 useEffect(() => {
@@ -49,19 +61,85 @@ useEffect(() => {
     `/rest/software/1.0/sprint/${activeId}/issue?fields=${fields}`,
   ]
 
-  for (const path of paths) {
-    void requestJira(path, { headers: { Accept: 'application/json' } })
-      .then(async (response) => {
-        console.log(path, response.status, await response.text())
-      })
-      .catch((error: unknown) => console.error(path, error))
+  async function collect() {
+    const seenIssues = new Set<string>()
+    for (const path of paths) {
+      const requested = new Set<string>()
+      let page = path
+
+      while (page) {
+        if (requested.has(page)) {
+          console.warn(path, 'Incomplete: repeated page')
+          break
+        }
+        requested.add(page)
+
+        const response = await requestJira(page, { headers: { Accept: 'application/json' } })
+        if (!response.ok) {
+          console.log(path, response.status)
+          break
+        }
+
+        const data = await response.json()
+        const issues = data.issues?.map(
+          ({ id, fields }: { id: string; fields: {
+            project?: { id: string }; status?: { id: string }; issuetype?: { subtask: boolean }
+          } }) => ({
+            id, projectId: fields.project?.id, statusId: fields.status?.id, subtask: fields.issuetype?.subtask,
+          }),
+        )
+        for (const issue of issues ?? []) {
+          seenIssues.add(String(issue.id))
+          if (seenIssues.size > 200) {
+            console.warn(path, 'Incomplete: distinct-issue limit exceeded')
+            return
+          }
+        }
+
+        const values = Array.isArray(data) ? data : data.values
+        console.log(path, response.status, {
+          board: { id: data.id, type: data.type, projectId: data.location?.projectId },
+          filterId: data.filter?.id,
+          columns: data.columnConfig?.columns?.map(
+            (column: { statuses: { id: string }[] }) => column.statuses.map((status) => status.id),
+          ),
+          values: values?.map(
+            (value: { id: string | number; state?: string; originBoardId?: number; style?: string }) =>
+              ({ id: value.id, state: value.state, originBoardId: value.originBoardId, style: value.style }),
+          ),
+          issues,
+        })
+
+        const separator = path.includes('?') ? '&' : '?'
+        const nextOffset = data.startAt + (values?.length ?? 0)
+        page = ''
+        if (data.isLast === true) continue
+        if (data.nextPageToken) {
+          page = `${path}${separator}nextPageToken=${encodeURIComponent(data.nextPageToken)}`
+        } else if (values?.length && Number.isInteger(data.startAt) &&
+          (data.isLast === false || (Number.isInteger(data.total) && nextOffset < data.total))) {
+          page = `${path}${separator}startAt=${nextOffset}`
+        } else if (data.isLast === false || (issues && data.isLast !== true)) {
+          console.warn(path, 'Incomplete: missing pagination marker')
+        }
+      }
+    }
   }
+
+  void collect().catch(() => console.error('Incomplete: request or response parsing failed'))
 }, [])
 ~~~
 
-For each read, record the caller alias, board or sprint ID, HTTP status, pagination completion, returned IDs, and missing fixture IDs. Keep explicit denials such as `401`, `403`, or permission-masked `404` separate from successful visibility filtering or empty results. A successful read can omit work the caller cannot browse. If a restricted caller receives all expected data for an endpoint, record that outcome and explain the fixture's grants. Repeat with a fixture or a signed-in caller that exercises the permission restriction when possible.
+For each read, record the caller alias, input IDs, HTTP status, pagination completion and IDs actually returned. Use the fixture operator's private records to assess expected filtering. If a required read returns an unexplained `200` with no expected data, `404`, an incomplete page sequence, missing required fields or a partial issue set, mark the result **Incomplete**. A confirmed denial or known loss of access also leaves the required evidence incomplete. Suppress issue keys, counts and movement estimates, including those from earlier successful reads. An empty or partial result can reflect visibility filtering and carries no proof of zero issues or complete membership.
 
 Compare each board intersection with the sprint-wide set under the same caller. In the fixture, the full caller should see both Mobile issues on Mobile and all three issues on All Engineering. Verify this from the returned IDs and saved filters. Board location identifies where a board is hosted. Project coverage and the saved filters describe which projects may contribute work, and the issue endpoints establish observed membership for this caller. Use each board's rightmost-column status IDs for its Done classification. [Atlassian guidance on completing shared sprints](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/)
+
+### Replay a loss of access
+
+1. While signed in as the full caller, collect the baseline using the fixed board and sprint IDs. Once preview results are available, leave the successful preview open and note the synthetic Platform issue key and the displayed counts for comparison.
+2. From a separate administrator session, revoke the full caller's Platform Browse Projects permission and access to the All Engineering saved filter. Keep the caller's Jira license, Forge app access and Mobile access. Confirm the revoked grants have taken effect. In that same full-caller session, refresh the preview for the same board and sprint inputs and repeat the read probe. Capture HTTP statuses and which visibility changed alongside the restricted caller's results.
+3. Confirm the result becomes **Incomplete** and that prior issue keys, counts, movement estimates and candidate destinations disappear during refresh and stay suppressed after the denied, filtered or partial responses. Check visible results and any copy or export surface the preview provides. If the preview has no result surface yet, record this assertion as pending. Any prior result that survives a failed refresh fails the replay.
+4. Restore the fixture grants and repeat the full caller's reads to confirm that the full result can be recovered from a fresh, complete read.
 
 ## Compare the native destinations
 
