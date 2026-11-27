@@ -1,6 +1,6 @@
 # Install the Sprint Exit preview
 
-**Live installation status:** Production app version 2 is installed on the first Jira site. The licensed-user health check and second-site installation are pending.
+**Live installation status:** Production app version 2 is installed on the first Jira site. The licensed-user health check passed on Site A. Second-site installation is pending.
 
 ## For the app owner
 
@@ -19,6 +19,6 @@
 | Production evidence | Result |
 | --- | --- |
 | Version | Production app version 2, confirmed by forge install list |
-| First site alias, CLI installation and health result | Site A installation confirmed and up to date. Project-page health check pending. |
+| First site alias, CLI installation and health result | Site A installation confirmed and up to date. Anmol reported “Sprint Exit is available.” in KAN. |
 | External sharing enabled and Jira installation link generated | Pending |
 | Second site alias, link installation and licensed-user health result | Pending |

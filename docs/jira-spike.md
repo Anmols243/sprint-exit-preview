@@ -1,6 +1,23 @@
 # Jira read spike
 
-**Result: Incomplete.** No authenticated Forge identity or disposable Jira sites were available. The API behavior below describes the documented contract. The fixture, caller reads, and native dialogs still need live evidence.
+**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Caller reads through Forge and both native dialogs still need live evidence.
+
+## Site A fixture
+
+This initial run uses two filters over one company-managed Scrum space, Sprint Exit Lab (SEL, project ID 10001). The SEL board (ID 2, filter 10001) is broad. Mobile (ID 3, filter 10002) selects the sprint-exit-mobile label. This setup tests board membership with shared mappings. The cross-project restricted-caller test still needs the two-project fixture below.
+
+| Jira record | ID | State |
+| --- | --- | --- |
+| Sprint Exit Shared | 1 | Active on broad board, with SEL-1, SEL-2 and SEL-3 |
+| Sprint Exit Shared Next | 2 | Future on broad board, anchored by SEL-4 |
+| SEL-1 | 10000 | Mobile, To Do |
+| SEL-2 | 10001 | API, To Do |
+| SEL-3 | 10002 | Mobile, Done |
+| SEL-4 | 10003 | Mobile, To Do |
+
+The Jira connector confirmed that both boards list active sprint 1 and future sprint 2. Both have identical ordered status mappings (To Do 10003, In Progress 3, Done 10004). Sprint 1 returned SEL-1, SEL-2 and SEL-3 on the SEL board and SEL-1 and SEL-3 on Mobile. The future controls are Broad Control (ID 3, origin board 2) and Mobile Control (ID 4, origin board 3).
+
+Pending: inspect the native Complete sprint destination menus on both boards and cancel without closing. Then run the Forge caller-permission probe. Connector reads show Jira membership for the connected user. Native destination eligibility and Forge read behavior still require separate evidence.
 
 ## Build the disposable fixture
 
