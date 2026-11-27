@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Caller reads through Forge and both native dialogs still need live evidence.
+**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. Caller reads through Forge and a general destination-eligibility rule still need evidence.
 
 ## Site A fixture
 
@@ -17,7 +17,7 @@ This initial run uses two filters over one company-managed Scrum space, Sprint E
 
 The Jira connector confirmed that both boards list active sprint 1 and future sprint 2. Both have identical ordered status mappings (To Do 10003, In Progress 3, Done 10004). Sprint 1 returned SEL-1, SEL-2 and SEL-3 on the SEL board and SEL-1 and SEL-3 on Mobile. The future controls are Broad Control (ID 3, origin board 2) and Mobile Control (ID 4, origin board 3).
 
-Pending: inspect the native Complete sprint destination menus on both boards and cancel without closing. Then run the Forge caller-permission probe. Connector reads show Jira membership for the connected user. Native destination eligibility and Forge read behavior still require separate evidence.
+Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. Forge caller-permission reads are pending. The development probe (2.0.0) was deployed and installed on Site A using Mobile board 3, SEL board 2 and active sprint 1. Production still serves the health page.
 
 ## Build the disposable fixture
 
