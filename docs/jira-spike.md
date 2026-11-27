@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. Caller reads through Forge and a general destination-eligibility rule still need evidence.
+**Result: Incomplete.** Site A has a working Forge production install and a configured disposable fixture. Both native dialogs offered the shared destination. The first Forge caller read completed. Restricted-caller behavior and a general destination-eligibility rule still need evidence.
 
 ## Site A fixture
 
@@ -17,7 +17,7 @@ This initial run uses two filters over one company-managed Scrum space, Sprint E
 
 The Jira connector confirmed that both boards list active sprint 1 and future sprint 2. Both have identical ordered status mappings (To Do 10003, In Progress 3, Done 10004). Sprint 1 returned SEL-1, SEL-2 and SEL-3 on the SEL board and SEL-1 and SEL-3 on Mobile. The future controls are Broad Control (ID 3, origin board 2) and Mobile Control (ID 4, origin board 3).
 
-Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. Forge caller-permission reads are pending. The development probe (2.0.0) was deployed and installed on Site A using Mobile board 3, SEL board 2 and active sprint 1. Production still serves the health page.
+Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. First caller verified in the live Sprint Exit Dev page on Site A. Development v2.1.0 displayed “Collected for fixture validation” with no reason code. This confirms the probe completed its reads and pagination checks for this caller. The restricted-caller run and second-site install are pending.
 
 ## Build the disposable fixture
 
@@ -184,7 +184,7 @@ useEffect(() => {
 }, [])
 ~~~
 
-For each read, record the caller alias, input IDs, HTTP status, pagination completion and IDs actually returned. Use the fixture operator's private records to assess expected filtering. If a required read returns an unexplained `200` with no expected data, `404`, an incomplete page sequence, missing required fields or a partial issue set, mark the result **Incomplete**. A confirmed denial or known loss of access also leaves the required evidence incomplete. Suppress issue keys, counts and movement estimates, including those from earlier successful reads. An empty or partial result can reflect visibility filtering and carries no proof of zero issues or complete membership.
+For the restricted caller, run each required route separately using the same fixture IDs and account. Keep the combined probe fail-closed. A denied route in a combined run stops collection of later routes. For each read, record the caller alias, input IDs, HTTP status, pagination completion and IDs actually returned. Use the fixture operator's private records to assess expected filtering. If a required read returns an unexplained `200` with no expected data, `404`, an incomplete page sequence, missing required fields or a partial issue set, mark the result **Incomplete**. A confirmed denial or known loss of access also leaves the required evidence incomplete. Suppress issue keys, counts and movement estimates, including those from earlier successful reads. An empty or partial result can reflect visibility filtering and carries no proof of zero issues or complete membership.
 
 Compare each board intersection with the sprint-wide set under the same caller. In the fixture, the full caller should see both Mobile issues on Mobile and all three issues on All Engineering. Verify this from the returned IDs and saved filters. Board location identifies where a board is hosted. Project coverage and the saved filters describe which projects may contribute work, and the issue endpoints establish observed membership for this caller. Use each board's rightmost-column status IDs for its Done classification. [Atlassian guidance on completing shared sprints](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/)
 
@@ -201,10 +201,10 @@ Open **Complete sprint** on Mobile and All Engineering for the same active sprin
 
 | Evidence | Mobile | All Engineering |
 | --- | --- | --- |
-| Active sprint ID from the caller's board read | Pending | Pending |
-| Future IDs from the caller's board read | Pending | Pending |
+| Active sprint ID from Jira connector board read | 1 | 1 |
+| Future IDs from Jira connector board read | 2, 4 | 2, 3 |
 | Native dropdown choices | Pending | Pending |
-| Shared future ID selectable in native dialog | Pending | Pending |
+| Shared future ID selectable in native dialog | 2 confirmed by Anmol | 2 confirmed by Anmol |
 | How the choices correlate with the public reads | Pending | Pending |
 
 The board sprint API documents sprint visibility for the caller. The native completion flow has additional permission and board-filter considerations. The public reads above do not expose a documented Complete sprint destination eligibility field. Treat a matching future sprint ID in both API lists as a candidate and compare it against both native dialogs and the board-local controls. Keep the app result **Incomplete** if the evidence cannot establish which public inputs reliably prove that the same ID is eligible from both boards. [Board sprint API](https://developer.atlassian.com/cloud/jira/software/rest/api-group-board/#api-rest-agile-1-0-board-boardid-sprint-get) · [Atlassian completion permissions](https://support.atlassian.com/jira/kb/users-unable-to-complete-the-sprint-with-error-you-dont-have-permission-to-complete-the-sprint/)
