@@ -27,6 +27,8 @@ permissions:
     - read:application-role:jira
     - read:avatar:jira
     - read:issue-type-hierarchy:jira
+    - read:issue-type:jira
+    - read:project-category:jira
 app:
   runtime:
     name: nodejs24.x

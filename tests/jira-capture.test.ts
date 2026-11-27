@@ -1,3 +1,4 @@
+import { NeedsAuthenticationError } from '@forge/api'
 import { expect, it, vi } from 'vitest'
 import { handler } from '../src/index'
 import { capturePreview, listChoices } from '../src/jira/capture'
@@ -22,12 +23,14 @@ it.each([
   ['board-status-conflicts-with-sprint-read', { state: 'stale', reason: 'inputs-changed' }],
   ['board-filter-changed-during-capture', { state: 'stale', reason: 'inputs-changed' }],
   ['sprint-closed-during-capture', { state: 'stale', reason: 'sprint-closed' }],
+  ['board-project-conflicts-with-filter', { state: 'stale', reason: 'inputs-changed' }],
   ['missing-sprint-wide-issue', { state: 'stale', reason: 'inputs-changed' }],
   ['wrong-sprint-id', { state: 'stale', reason: 'inputs-changed' }],
   ['team-managed', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
   ['missing-project-style', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
   ['duplicate-mapping', { state: 'incomplete', reasons: ['mapping-invalid'] }],
   ['denied-board', { state: 'unavailable', reason: 'access' }],
+  ['issue-type-metadata-denied', { state: 'unavailable', reason: 'access' }],
   ['throws', { state: 'incomplete', reasons: ['page-failed'] }],
 ] as const)('handles %s', async (scenario, expected) => {
   const result = await capturePreview(jira(scenario), selection, trustedEvidence(scenario))
@@ -126,4 +129,48 @@ it('exposes only projected choices and ignores caller-supplied eligibility in th
     functionKey: 'listChoices',
     payload: { ...selection, destinationEligible: true, evidence: { destinationEligible: true } },
   } })).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+})
+
+it('keeps verified sprint-wide issues whose project is outside both boards', async () => {
+  expect(await capturePreview(jira('outside-both-boards'), selection, trustedEvidence())).toMatchObject({
+    state: 'ready',
+    capture: {
+      issues: [{ id: '10001' }, { id: '10002' }, { id: '10003' }, { id: '10004', kind: 'standard' }],
+      boards: [{ memberIds: ['10001', '10003'] }, { memberIds: ['10001', '10002', '10003'] }],
+    },
+  })
+})
+
+it('uses positive level-zero issue-type metadata and withholds higher and unverified types', async () => {
+  const calls: Parameters<typeof jira>[1] = []
+  expect(await capturePreview(jira('issue-type-hierarchy', calls), selection, trustedEvidence())).toMatchObject({
+    state: 'ready',
+    capture: {
+      issues: [
+        { id: '10001', kind: 'standard' }, { id: '10002', kind: 'unsupported' }, { id: '10003', kind: 'unsupported' },
+      ],
+    },
+  })
+  expect(calls.filter(([path]) => path.startsWith('/rest/api/3/issuetype/')).map(([path]) => path)).toEqual([
+    '/rest/api/3/issuetype/50', '/rest/api/3/issuetype/51', '/rest/api/3/issuetype/52',
+  ])
+})
+
+it('preserves the original Forge consent exception through the resolver and capture', async () => {
+  const consent = new NeedsAuthenticationError('Authentication Required', 'atlassian-token-service-key')
+  requestJira.mockRejectedValueOnce(consent)
+  const context = {} as Parameters<typeof handler>[0]['context']
+  await expect(handler({ context, call: { functionKey: 'listChoices' } })).rejects.toBe(consent)
+  await expect(capturePreview(async () => { throw consent }, selection, trustedEvidence())).rejects.toBe(consent)
+})
+
+it('keeps an ordinary 401 and lookalike authentication exception sanitized', async () => {
+  const body = { details: 'TEAM-10001' }
+  expect(await listChoices(async () => ({ status: 401, body }), {})).toEqual({ state: 'unavailable', reason: 'access' })
+  const lookalike = Object.assign(new Error('TEAM-10001'), {
+    name: 'NEEDS_AUTHENTICATION_ERR',
+    status: 401,
+    serviceKey: 'atlassian-token-service-key',
+  })
+  expect(await listChoices(async () => { throw lookalike }, {})).toEqual({ state: 'incomplete', reasons: ['page-failed'] })
 })

@@ -1,7 +1,7 @@
 import type {
   BoardEvidence, CaptureResult, Choice, ChoiceResult, Id, Incomplete, Issue, Selection, Stale, Unavailable,
 } from '../preview/types'
-import type { JiraGet } from './transport'
+import { isJiraConsentError, type JiraGet } from './transport'
 
 type Row = Record<string, unknown>
 type Query = Readonly<Record<string, string>>
@@ -9,7 +9,7 @@ type Pair<T> = readonly [T, T]
 type Sprint = Choice & { state: 'active' | 'future' | 'closed'; originBoardId: Id }
 type BoardScope = Choice & { projectIds: readonly Id[] }
 type ConfiguredBoard = BoardScope & { filterId: Id; jql: string; columns: readonly (readonly Id[])[] }
-type ReadIssue = Issue & { projectId: Id }
+type ReadIssue = Omit<Issue, 'kind'> & { projectId: Id; typeId: Id | undefined; subtask: boolean }
 type ChoiceInput = { boardIds?: Selection['boardIds']; activeSprintId?: Id }
 
 type Proof<T> = (input: T) => boolean | Promise<boolean>
@@ -42,6 +42,8 @@ function stale(reason: Stale['reason'] = 'inputs-changed'): never {
 }
 
 function failure(error: unknown): Unavailable | Incomplete | Stale {
+  // Forge prompts for consent only if this exception escapes the invocation.
+  if (isJiraConsentError(error)) throw error
   return error instanceof ReadFailure ? error.result : { state: 'unavailable', reason: 'request-failed' }
 }
 
@@ -102,7 +104,8 @@ function boundedReader(get: JiraGet) {
     let response: Awaited<ReturnType<JiraGet>>
     try {
       response = await withinDeadline(deadline, () => get(path, query))
-    } catch {
+    } catch (error) {
+      if (isJiraConsentError(error)) throw error
       return incomplete('page-failed')
     }
     if ([401, 403, 404].includes(response.status)) {
@@ -322,7 +325,8 @@ function readIssue(value: unknown, sprintId: Id): ReadIssue {
   const id = readId(row?.id)
   const projectId = readId(record(fields?.project)?.id)
   const statusId = readId(status?.id)
-  const subtask = record(fields?.issuetype)?.subtask
+  const issueType = record(fields?.issuetype)
+  const subtask = issueType?.subtask
   const sprint = record(fields?.sprint)
   const observedSprintId = readId(sprint?.id)
   if (!row || !fields || !id || !projectId || !statusId || !observedSprintId || typeof subtask !== 'boolean' ||
@@ -341,7 +345,8 @@ function readIssue(value: unknown, sprintId: Id): ReadIssue {
     projectId,
     statusId,
     statusName: label(status?.name),
-    kind: subtask ? 'unsupported' : 'standard',
+    typeId: readId(issueType?.id),
+    subtask,
     hasRelevantSubtasks: Array.isArray(subtasks) ? subtasks.length > 0 : 'unknown',
   }
 }
@@ -379,6 +384,21 @@ async function readIssues(read: Read, path: string, sprintId: Id, visible: Set<I
     if (typeof token !== 'string') return issues
     nextPageToken = token
   }
+}
+
+async function classifyIssueTypes(read: Read, sprintIssues: ReadIssue[]): Promise<Issue[]> {
+  const standardByTypeId = new Map<Id, boolean>()
+  const issues: Issue[] = []
+
+  for (const { typeId, subtask, projectId: _projectId, ...issue } of sprintIssues.sort((a, b) => a.id.localeCompare(b.id))) {
+    if (!subtask && typeId && !standardByTypeId.has(typeId)) {
+      const type = record(await read('/rest/api/3/issuetype/' + typeId))
+      standardByTypeId.set(typeId, readId(type?.id) === typeId && type?.hierarchyLevel === 0 && type.subtask === false)
+    }
+    const standard = !subtask && typeId !== undefined && standardByTypeId.get(typeId) === true
+    issues.push({ ...issue, kind: standard ? 'standard' : 'unsupported' })
+  }
+  return issues
 }
 
 function matchesListedSprint(sprint: Sprint, sprints: Map<Id, Sprint>): boolean {
@@ -435,15 +455,17 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
         !sameValues(boardInputs(secondBoard), boardInputs(finalSecond)) ||
         !matchesListedSprint(finalActive, finalSprints) || !matchesListedSprint(finalDestination, finalSprints)) stale()
 
-    const confirmedProjects = new Set([...finalFirst.projectIds, ...finalSecond.projectIds])
     const toBoardEvidence = async (board: ConfiguredBoard, members: Map<Id, ReadIssue>): Promise<BoardEvidence> => {
       if (members.size === 0 && !(await proves(evidence.emptyMembershipVerified, { activeSprint: finalActive, board }))) {
         incomplete('membership-unverified')
       }
       for (const member of members.values()) {
         const sprintIssue = sprintIssues.get(member.id)
-        if (!sprintIssue || !board.projectIds.includes(member.projectId) || member.statusId !== sprintIssue.statusId || member.projectId !== sprintIssue.projectId ||
-            member.kind !== sprintIssue.kind || (member.hasRelevantSubtasks !== 'unknown' &&
+        if (!sprintIssue || !board.projectIds.includes(member.projectId) ||
+            member.projectId !== sprintIssue.projectId || member.statusId !== sprintIssue.statusId ||
+            member.subtask !== sprintIssue.subtask ||
+            (member.typeId !== undefined && sprintIssue.typeId !== undefined && member.typeId !== sprintIssue.typeId) ||
+            (member.hasRelevantSubtasks !== 'unknown' &&
               sprintIssue.hasRelevantSubtasks !== 'unknown' &&
               member.hasRelevantSubtasks !== sprintIssue.hasRelevantSubtasks)) stale()
       }
@@ -453,11 +475,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const capturedBoards: Pair<BoardEvidence> = [
       await toBoardEvidence(finalFirst, boardIssues[0]), await toBoardEvidence(finalSecond, boardIssues[1]),
     ]
-    const issues: Issue[] = [...sprintIssues.entries()].sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
-      .map(([, { projectId, ...issue }]) => {
-        if (!confirmedProjects.has(projectId)) incomplete('board-scope-unverified')
-        return issue
-      })
+    const issues = await classifyIssueTypes(read, [...sprintIssues.values()])
     return {
       state: 'ready',
       capture: {
