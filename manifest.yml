@@ -25,3 +25,4 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
+  id: ari:cloud:ecosystem::app/80a9d419-2481-4ebc-9fe9-026e901adb5d

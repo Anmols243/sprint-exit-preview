@@ -1,6 +1,6 @@
 # Install the Sprint Exit preview
 
-**Live installation status: pending.** The repository includes an unregistered Forge manifest. A Forge owner with access to two disposable Jira sites can run the installation check below.
+**Live installation status:** Production app version 2 is installed on the first Jira site. The licensed-user health check and second-site installation are pending.
 
 ## For the app owner
 
@@ -18,7 +18,7 @@
 
 | Production evidence | Result |
 | --- | --- |
-| Version | Pending |
-| First site alias, CLI installation and health result | Pending |
+| Version | Production app version 2, confirmed by forge install list |
+| First site alias, CLI installation and health result | Site A installation confirmed and up to date. Project-page health check pending. |
 | External sharing enabled and Jira installation link generated | Pending |
 | Second site alias, link installation and licensed-user health result | Pending |

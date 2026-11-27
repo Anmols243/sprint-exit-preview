@@ -61,7 +61,10 @@ useEffect(() => {
     `/rest/software/1.0/sprint/${activeId}/issue?fields=${fields}`,
   ]
 
+  const incomplete = (reason: string) => ({ status: 'Incomplete' as const, reason })
+
   async function collect() {
+    const evidence: { path: string; httpStatus: number; fields: unknown }[] = []
     const seenIssues = new Set<string>()
     const requestBudget = 100
     let requestCount = 0
@@ -73,23 +76,25 @@ useEffect(() => {
 
       while (page) {
         if (requestCount >= requestBudget) {
-          console.warn(path, 'Incomplete: request budget exhausted')
-          return
+          return incomplete(path + ': request budget exhausted')
         }
         if (requested.has(page)) {
-          console.warn(path, 'Incomplete: repeated page')
-          break
+          return incomplete(path + ': repeated page')
         }
         requested.add(page)
         requestCount += 1
 
         const response = await requestJira(page, { headers: { Accept: 'application/json' } })
         if (!response.ok) {
-          console.log(path, response.status)
-          break
+          return incomplete(path + ': HTTP ' + response.status)
         }
 
         const data = await response.json()
+        if ((path.includes('/issue?') && !Array.isArray(data.issues)) ||
+          (path.includes('/sprint?') && !Array.isArray(data.values)) ||
+          (path.endsWith('/project/full') && !Array.isArray(data) && !Array.isArray(data.values))) {
+          return incomplete(path + ': missing expected response data')
+        }
         const issues = data.issues?.map(
           ({ id, fields }: { id: string; fields: {
             project?: { id: string }; status?: { id: string }; issuetype?: { subtask: boolean }
@@ -100,13 +105,12 @@ useEffect(() => {
         for (const issue of issues ?? []) {
           seenIssues.add(String(issue.id))
           if (seenIssues.size > 200) {
-            console.warn(path, 'Incomplete: distinct-issue limit exceeded')
-            return
+            return incomplete(path + ': distinct-issue limit exceeded')
           }
         }
 
         const values = Array.isArray(data) ? data : data.values
-        console.log(path, response.status, {
+        evidence.push({ path, httpStatus: response.status, fields: {
           board: { id: data.id, type: data.type, projectId: data.location?.projectId },
           filterId: data.filter?.id,
           columns: data.columnConfig?.columns?.map(
@@ -117,7 +121,7 @@ useEffect(() => {
               ({ id: value.id, state: value.state, originBoardId: value.originBoardId, style: value.style }),
           ),
           issues,
-        })
+        } })
 
         const separator = path.includes('?') ? '&' : '?'
         page = ''
@@ -126,13 +130,12 @@ useEffect(() => {
           if (data.isLast !== true && data.nextPageToken) {
             page = `${path}${separator}nextPageToken=${encodeURIComponent(data.nextPageToken)}`
           } else {
-            console.warn(path, 'Incomplete: inconsistent token pagination')
+            return incomplete(path + ': inconsistent token pagination')
           }
         } else if (Array.isArray(data.values)) {
           if (Number.isInteger(data.total)) {
             if (expectedTotal !== undefined && data.total !== expectedTotal) {
-              console.warn(path, 'Incomplete: offset page total changed')
-              break
+              return incomplete(path + ': offset page total changed')
             }
             expectedTotal = data.total
           }
@@ -144,19 +147,23 @@ useEffect(() => {
             (data.isLast === true && hasMore) ||
             (data.isLast === false && !hasMore) ||
             (hasMore && (nextOffset === offset || (expectedTotal === undefined && data.isLast !== false)))) {
-            console.warn(path, 'Incomplete: inconsistent offset pagination')
+            return incomplete(path + ': inconsistent offset pagination')
           } else if (hasMore) {
             offset = nextOffset
             page = `${path}${separator}startAt=${offset}`
           }
         } else if (requested.size > 1 || data.isLast === false || data.nextPageToken) {
-          console.warn(path, 'Incomplete: missing paginated response data')
+          return incomplete(path + ': missing paginated response data')
         }
       }
     }
+    return { status: 'Collected' as const, evidence }
   }
 
-  void collect().catch(() => console.error('Incomplete: request or response parsing failed'))
+  void collect().then((result) => {
+    if (result.status === 'Incomplete') console.warn(result.status, result.reason)
+    else console.log('Collected for fixture validation', result.evidence)
+  }).catch(() => console.error('Incomplete: request or response parsing failed'))
 }, [])
 ~~~
 

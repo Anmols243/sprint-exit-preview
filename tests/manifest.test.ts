@@ -13,5 +13,5 @@ test('registers a native project page on the supported runtime', () => {
   })
   expect(manifest.modules.function).toContainEqual({ key: 'resolver', handler: 'index.handler' })
   expect(manifest.resources).toContainEqual({ key: 'main', path: 'src/frontend/index.tsx' })
-  expect(manifest.permissions.scopes.some((scope: string) => scope.startsWith('write:'))).toBe(false)
+  expect(manifest.permissions.scopes.every((scope: string) => scope.startsWith('read:'))).toBe(true)
 })
