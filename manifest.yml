@@ -1,0 +1,27 @@
+modules:
+  jira:projectPage:
+    - key: sprint-exit-project-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Sprint Exit
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+permissions:
+  scopes:
+    - read:board-scope:jira-software
+    - read:board-scope.admin:jira-software
+    - read:project:jira
+    - read:sprint:jira-software
+    - read:issue-details:jira
+    - read:jql:jira
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
