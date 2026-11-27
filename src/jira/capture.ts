@@ -445,6 +445,11 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
       await readIssues(read, software + '/board/' + second + sprintIssuePath, activeSprintId, visible),
     ]
 
+    const issues = await classifyIssueTypes(read, [...sprintIssues.values()])
+    const membershipVerified = await Promise.all(boards.map((board, index) =>
+      boardIssues[index].size > 0 || proves(evidence.emptyMembershipVerified, { activeSprint, board }),
+    ))
+
     const [finalActive, finalDestination, finalFirst, finalSecond, finalSprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
       readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds),
@@ -455,10 +460,9 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
         !sameValues(boardInputs(secondBoard), boardInputs(finalSecond)) ||
         !matchesListedSprint(finalActive, finalSprints) || !matchesListedSprint(finalDestination, finalSprints)) stale()
 
-    const toBoardEvidence = async (board: ConfiguredBoard, members: Map<Id, ReadIssue>): Promise<BoardEvidence> => {
-      if (members.size === 0 && !(await proves(evidence.emptyMembershipVerified, { activeSprint: finalActive, board }))) {
-        incomplete('membership-unverified')
-      }
+    if (membershipVerified.some((verified) => !verified)) incomplete('membership-unverified')
+
+    const toBoardEvidence = (board: ConfiguredBoard, members: Map<Id, ReadIssue>): BoardEvidence => {
       for (const member of members.values()) {
         const sprintIssue = sprintIssues.get(member.id)
         if (!sprintIssue || !board.projectIds.includes(member.projectId) ||
@@ -473,9 +477,8 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
       return { id, label, filterId, columns, memberIds: [...members.keys()].sort() }
     }
     const capturedBoards: Pair<BoardEvidence> = [
-      await toBoardEvidence(finalFirst, boardIssues[0]), await toBoardEvidence(finalSecond, boardIssues[1]),
+      toBoardEvidence(finalFirst, boardIssues[0]), toBoardEvidence(finalSecond, boardIssues[1]),
     ]
-    const issues = await classifyIssueTypes(read, [...sprintIssues.values()])
     return {
       state: 'ready',
       capture: {

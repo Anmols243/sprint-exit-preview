@@ -174,3 +174,41 @@ it('keeps an ordinary 401 and lookalike authentication exception sanitized', asy
   })
   expect(await listChoices(async () => { throw lookalike }, {})).toEqual({ state: 'incomplete', reasons: ['page-failed'] })
 })
+
+
+it.each([
+  ['/rest/agile/1.0/sprint/107', { state: 'closed' }, { state: 'stale', reason: 'sprint-closed' }],
+  ['/rest/api/3/filter/41', { jql: 'project = 31' }, { state: 'stale', reason: 'inputs-changed' }],
+] as const)('rechecks %s after issue-type metadata is read', async (changedPath, change, expected) => {
+  const get = jira()
+  let metadataRead = false
+  const result = await capturePreview(async (path, query) => {
+    if (path.startsWith('/rest/api/3/issuetype/')) metadataRead = true
+    const response = await get(path, query)
+    return path === changedPath && metadataRead
+      ? { ...response, body: { ...(response.body as object), ...change } }
+      : response
+  }, selection, trustedEvidence())
+
+  expect(result).toEqual(expected)
+})
+
+it('rechecks the filter after receiving trusted proof of an empty board', async () => {
+  const get = jira('verified-empty-board')
+  let emptyMembershipVerified = false
+  const evidence = {
+    ...trustedEvidence(),
+    emptyMembershipVerified: async () => {
+      emptyMembershipVerified = true
+      return true
+    },
+  }
+  const result = await capturePreview(async (path, query) => {
+    const response = await get(path, query)
+    return path === '/rest/api/3/filter/41' && emptyMembershipVerified
+      ? { ...response, body: { ...(response.body as object), jql: 'project = 31' } }
+      : response
+  }, selection, evidence)
+
+  expect(result).toEqual({ state: 'stale', reason: 'inputs-changed' })
+})
