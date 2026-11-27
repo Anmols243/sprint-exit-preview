@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Live acceptance: passed, as reported by Anmol.** Site A production health, the shared native destination, the permitted Forge probe, and both Jira page-level and Forge API-level denial were observed. A route-by-route denial matrix and a general destination-eligibility rule remain unverified.
+**Task 1 acceptance: Incomplete.** Both site health checks and the native shared destination passed. The earlier aggregate caller checks passed. The route-level Member and non-Member reruns remain pending.
 
 ## Site A fixture
 
@@ -30,7 +30,7 @@ Anmol reported the following observations on Site A using the same licensed non-
 
 The SEL run establishes page- and issue-level denial. Anmol then opened the probe from the accessible KAN space, where its reads still targeted the SEL fixture. The non-Member caller saw “Incomplete (HTTP_404).” The Member comparison run saw “Collected for fixture validation.” This confirms the aggregate Forge probe surfaced an API denial. The recorded output does not identify the rejected route or report a result for every route.
 
-Anmol reported the live results against revision `65acfe5`. The later follow-up review still records an open success-path validation finding for malformed HTTP 200 board metadata and configuration responses. No sprint was closed. Task 2 remains on hold.
+Anmol reported the live results against revision `65acfe5`. The route-reporting development probe now rejects malformed HTTP 200 board metadata and configuration responses. The earlier observations predate that change. No sprint was closed. Task 2 remains on hold.
 
 ## Build the disposable fixture
 
@@ -61,145 +61,36 @@ Run the requests below as each signed-in Jira caller on the Forge project page. 
 | Sprint-wide issue set | `/rest/software/1.0/sprint/{activeId}/issue?fields=project,status,issuetype,parent,sprint` | `read:sprint:jira-software`, `read:issue-details:jira`, `read:jql:jira` | Caller-visible issue IDs with project and status IDs |
 | Both board intersections | `/rest/software/1.0/board/{boardId}/sprint/{activeId}/issue?fields=project,status,issuetype,parent,sprint` | `read:sprint:jira-software`, `read:issue-details:jira`, `read:jql:jira` | Caller-visible issue IDs belonging to this sprint on each board |
 
-### Install the probe on the fixture site
+### Run the development probe on Site A
 
-1. In a local copy, import `requestJira` beside `invoke` in `src/frontend/index.tsx`. Replace the sample IDs below with those from the fixture and add the effect inside `App`.
-2. As the Forge app owner or authorized contributor, deploy and install the same development environment on the disposable fixture site. Use the site's actual hostname in place of `<fixture-site>`. Add `--upgrade` to the install command if the environment is already installed and Jira needs to approve changed scopes. [Forge environments](https://developer.atlassian.com/platform/forge/environments-and-versions/) · [Forge install](https://developer.atlassian.com/platform/forge/cli-reference/install/)
+The [development probe](../src/frontend/dev-probe/index.tsx) uses a [fixed SEL route list and response checks](../src/frontend/dev-probe/collect.ts). It attempts each route independently so a denial on one does not hide later results. The aggregate stays **Incomplete** if any row fails. A completed HTTP 200 collection missing known fixture records is **filtered**. A 401, 403, or 404 on a known fixture route is **denied** for this comparison. A 404 can also mean the fixture changed, so establish the Member baseline first. Missing board metadata or malformed column mappings return distinct **incomplete** codes. The probe displays route labels, outcomes, HTTP statuses, and reason codes only. It follows pagination, bounds the run to 100 requests and 200 distinct issue IDs, and keeps response data out of the UI and logs.
 
-   ~~~sh
-   forge deploy --environment development
-   forge install --environment development --site <fixture-site> --product jira
-   ~~~
+Development v2.2.0 contains this probe. Forge reports the existing Site A development installation is up to date. For a replacement development build, temporarily point the manifest's `main` resource at `src/frontend/dev-probe/index.tsx` and run `forge deploy --environment development`. Restore the original manifest resource path immediately afterward. The existing development installation picks up this update with its approved scopes. If development has never been installed on the fixture site, install it there explicitly with `forge install --environment development --site anmolsingh0524.atlassian.net --product jira`.
 
-3. For an unshared app, add the two licensed Jira users to this disposable Forge app as contributors with the Viewer role. Keep their Jira roles and grants from the fixture. In separate browser profiles, sign in as each caller, open the installed development project page from the Mobile project, and approve **Allow access** if prompted. Confirm each caller can open the page and issue a known permitted Mobile read before collecting any denied results. An app access or consent failure blocks the probe for that caller. [Forge distribution rules](https://developer.atlassian.com/platform/forge/distribute-your-apps/) · [Forge contributor roles](https://developer.atlassian.com/platform/forge/manage-app-contributors/) · [Forge caller authorization](https://developer.atlassian.com/platform/forge/apis-reference/ui-api-bridge/requestJira/)
+1. Keep Site A SEL Browse Projects limited to **Member** and **Administrators** and keep filter 10002 shared with SEL. In the separate non-admin caller's browser profile, verify access to KAN and confirm that this caller has the SEL **Member** role.
+2. From **KAN** space navigation, open **Sprint Exit Dev** and refresh. Wait for the heading and all 11 rows. Record only each row's outcome, HTTP status, and reason code in the Member column below. Expected aggregate is `Collected for fixture validation`.
+3. In an administrator session, remove only the test caller's **SEL Member** role for the denied run. Keep the caller licensed and able to open KAN. Wait until the caller cannot open SEL-1. In the same non-admin browser profile, return to **Sprint Exit Dev** from KAN and refresh. Record the 11 rows in the non-Member column. Expected aggregate is `Incomplete`. Do not assume a route was denied if the row instead reports a filtered response or a different failure.
+4. Restore the caller's **SEL Member** role. Refresh the same KAN app page and check that the Member result recovers. Leave both sprints in their current states.
 
-Read the resulting diagnostics from each caller's browser console. The probe prints response statuses and selected fixture fields. It stops with an **Incomplete** result if it needs more than 100 requests for one caller run or exceeds the distinct-issue limit. Treat contradictory pagination or a page that ends before the reported total as incomplete evidence. Keep console evidence local to the fixture operator.
+If the caller cannot open the KAN probe or sees a consent screen, resolve that access issue before treating any result as fixture evidence.
 
-~~~ts
-useEffect(() => {
-  const boardIds = ['MOBILE_BOARD_ID', 'ALL_ENGINEERING_BOARD_ID']
-  const activeId = 'SHARED_ACTIVE_SPRINT_ID'
-  const fields = 'project,status,issuetype,parent,sprint'
-  const paths = [
-    ...boardIds.flatMap((boardId) => [
-      `/rest/agile/1.0/board/${boardId}`,
-      `/rest/agile/1.0/board/${boardId}/configuration`,
-      `/rest/agile/1.0/board/${boardId}/project/full`,
-      `/rest/agile/1.0/board/${boardId}/sprint?state=active,future`,
-      `/rest/software/1.0/board/${boardId}/sprint/${activeId}/issue?fields=${fields}`,
-    ]),
-    `/rest/software/1.0/sprint/${activeId}/issue?fields=${fields}`,
-  ]
+### Site A caller route matrix
 
-  const incomplete = (reason: string) => ({ status: 'Incomplete' as const, reason })
+The earlier KAN test confirmed aggregate `Collected for fixture validation` (Member) and `Incomplete (HTTP_404)` (non-Member). It did not identify the rejected route. The columns below are for observations from the route-reporting build. Pending means no route-specific result has been observed.
 
-  async function collect() {
-    const evidence: { path: string; httpStatus: number; fields: unknown }[] = []
-    const seenIssues = new Set<string>()
-    const requestBudget = 100
-    let requestCount = 0
-    for (const path of paths) {
-      const requested = new Set<string>()
-      let page = path
-      let offset = 0
-      let expectedTotal: number | undefined
-
-      while (page) {
-        if (requestCount >= requestBudget) {
-          return incomplete(path + ': request budget exhausted')
-        }
-        if (requested.has(page)) {
-          return incomplete(path + ': repeated page')
-        }
-        requested.add(page)
-        requestCount += 1
-
-        const response = await requestJira(page, { headers: { Accept: 'application/json' } })
-        if (!response.ok) {
-          return incomplete(path + ': HTTP ' + response.status)
-        }
-
-        const data = await response.json()
-        if ((path.includes('/issue?') && !Array.isArray(data.issues)) ||
-          (path.includes('/sprint?') && !Array.isArray(data.values)) ||
-          (path.endsWith('/project/full') && !Array.isArray(data) && !Array.isArray(data.values))) {
-          return incomplete(path + ': missing expected response data')
-        }
-        const issues = data.issues?.map(
-          ({ id, fields }: { id: string; fields: {
-            project?: { id: string }; status?: { id: string }; issuetype?: { subtask: boolean }
-          } }) => ({
-            id, projectId: fields.project?.id, statusId: fields.status?.id, subtask: fields.issuetype?.subtask,
-          }),
-        )
-        for (const issue of issues ?? []) {
-          seenIssues.add(String(issue.id))
-          if (seenIssues.size > 200) {
-            return incomplete(path + ': distinct-issue limit exceeded')
-          }
-        }
-
-        const values = Array.isArray(data) ? data : data.values
-        evidence.push({ path, httpStatus: response.status, fields: {
-          board: { id: data.id, type: data.type, projectId: data.location?.projectId },
-          filterId: data.filter?.id,
-          columns: data.columnConfig?.columns?.map(
-            (column: { statuses: { id: string }[] }) => column.statuses.map((status) => status.id),
-          ),
-          values: values?.map(
-            (value: { id: string | number; state?: string; originBoardId?: number; style?: string }) =>
-              ({ id: value.id, state: value.state, originBoardId: value.originBoardId, style: value.style }),
-          ),
-          issues,
-        } })
-
-        const separator = path.includes('?') ? '&' : '?'
-        page = ''
-        if (issues) {
-          if (data.isLast === true && !data.nextPageToken) continue
-          if (data.isLast !== true && data.nextPageToken) {
-            page = `${path}${separator}nextPageToken=${encodeURIComponent(data.nextPageToken)}`
-          } else {
-            return incomplete(path + ': inconsistent token pagination')
-          }
-        } else if (Array.isArray(data.values)) {
-          if (Number.isInteger(data.total)) {
-            if (expectedTotal !== undefined && data.total !== expectedTotal) {
-              return incomplete(path + ': offset page total changed')
-            }
-            expectedTotal = data.total
-          }
-
-          const nextOffset = offset + values.length
-          const hasMore = expectedTotal === undefined ? !data.isLast : nextOffset < expectedTotal
-          if (data.startAt !== offset ||
-            (expectedTotal !== undefined && nextOffset > expectedTotal) ||
-            (data.isLast === true && hasMore) ||
-            (data.isLast === false && !hasMore) ||
-            (hasMore && (nextOffset === offset || (expectedTotal === undefined && data.isLast !== false)))) {
-            return incomplete(path + ': inconsistent offset pagination')
-          } else if (hasMore) {
-            offset = nextOffset
-            page = `${path}${separator}startAt=${offset}`
-          }
-        } else if (requested.size > 1 || data.isLast === false || data.nextPageToken) {
-          return incomplete(path + ': missing paginated response data')
-        }
-      }
-    }
-    return { status: 'Collected' as const, evidence }
-  }
-
-  void collect().then((result) => {
-    if (result.status === 'Incomplete') console.warn(result.status, result.reason)
-    else console.log('Collected for fixture validation', result.evidence)
-  }).catch(() => console.error('Incomplete: request or response parsing failed'))
-}, [])
-~~~
-
-For the restricted caller, run each required route separately using the same fixture IDs and account. Keep the combined probe fail-closed. A denied route in a combined run stops collection of later routes. For each read, record the caller alias, input IDs, HTTP status, pagination completion and IDs actually returned. Use the fixture operator's private records to assess expected filtering. If a required read returns an unexplained `200` with no expected data, `404`, an incomplete page sequence, missing required fields or a partial issue set, mark the result **Incomplete**. A confirmed denial or known loss of access also leaves the required evidence incomplete. Suppress issue keys, counts and movement estimates, including those from earlier successful reads. An empty or partial result can reflect visibility filtering and carries no proof of zero issues or complete membership.
-
-Compare each board intersection with the sprint-wide set under the same caller. In the fixture, the full caller should see both Mobile issues on Mobile and all three issues on All Engineering. Verify this from the returned IDs and saved filters. Board location identifies where a board is hosted. Project coverage and the saved filters describe which projects may contribute work, and the issue endpoints establish observed membership for this caller. Use each board's rightmost-column status IDs for its Done classification. [Atlassian guidance on completing shared sprints](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/)
+| Route label | Member | Non-Member |
+| --- | --- | --- |
+| Mobile metadata | Pending | Pending |
+| Mobile configuration | Pending | Pending |
+| Mobile project coverage | Pending | Pending |
+| Mobile sprint list | Pending | Pending |
+| Mobile sprint intersection | Pending | Pending |
+| SEL broad metadata | Pending | Pending |
+| SEL broad configuration | Pending | Pending |
+| SEL broad project coverage | Pending | Pending |
+| SEL broad sprint list | Pending | Pending |
+| SEL broad sprint intersection | Pending | Pending |
+| Sprint-wide issues | Pending | Pending |
 
 ### Replay a loss of access
 
