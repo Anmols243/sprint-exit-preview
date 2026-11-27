@@ -1,6 +1,6 @@
 # Install the Sprint Exit preview
 
-**Live installation status:** Production app version 2 is installed on the first Jira site. The licensed-user health check passed on Site A. Second-site installation is pending.
+**Live installation status:** Production v2.1.0 was deployed on Nov 27, 2026 at 07:10:05 UTC. The production app passed the Jira health check on both test sites. The separate-caller read tests remain open.
 
 ## For the app owner
 
@@ -18,7 +18,7 @@
 
 | Production evidence | Result |
 | --- | --- |
-| Version | Production app version 2, confirmed by forge install list |
+| Version | Production v2.1.0, confirmed by the deployment and Site B Connected Apps |
 | First site alias, CLI installation and health result | Site A installation confirmed and up to date. Anmol reported “Sprint Exit is available.” in KAN. |
-| External sharing enabled and Jira installation link generated | Pending |
-| Second site alias, link installation and licensed-user health result | Pending |
+| External sharing enabled and Jira installation link generated | Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, support profile and privacy policy supplied, and personal data storage set to No. The signed installation URL is in the Task 1 handoff. |
+| Second site alias, link installation and licensed-user health result | Anmol confirmed a fresh install on one-atlas-qaax.atlassian.net. Connected Apps showed Sprint Exit 2.1.0. The Jira project page displayed “Sprint Exit is available.” [Site B health page](https://one-atlas-qaax.atlassian.net/jira/software/projects/MSD/apps/80a9d419-2481-4ebc-9fe9-026e901adb5d/aef16da4-6f21-4650-a7d5-6bf62279f1b0) |
