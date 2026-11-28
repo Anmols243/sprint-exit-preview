@@ -158,13 +158,14 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, verificationRepo
 export function makeHandler(deps: PreviewHandlerDeps) {
   return makeResolver({
     health: (): { available: true } => ({ available: true }),
-    listChoices: ({ payload }: Request<unknown>) => listChoices(deps.get, payload ?? {}),
+    listChoices: ({ payload }: Request<unknown>) => listChoices(deps.get, payload ?? {}, deps.evidence),
     ...makePreviewHandlers(deps),
   })
 }
 
 export const handler = makeHandler({
   get: jiraGetAsCaller(),
+  evidence: { destinationFromCallerReads: true },
   now: () => new Date().toISOString(),
   newId: randomUUID,
 })

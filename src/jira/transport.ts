@@ -45,6 +45,9 @@ function jiraRoute(path: string, query: Query = {}) {
   const filter = /^\/rest\/api\/3\/filter\/([1-9][0-9]*)$/.exec(path)
   if (filter) return route`/rest/api/3/filter/${filter[1]}`
 
+  const project = /^\/rest\/api\/3\/project\/([1-9][0-9]*)$/.exec(path)
+  if (project) return route`/rest/api/3/project/${project[1]}`
+
   const issueType = /^\/rest\/api\/3\/issuetype\/([1-9][0-9]*)$/.exec(path)
   if (issueType) return route`/rest/api/3/issuetype/${issueType[1]}`
 

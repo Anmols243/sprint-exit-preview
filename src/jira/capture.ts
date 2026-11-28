@@ -8,7 +8,7 @@ type Query = Readonly<Record<string, string>>
 type Pair<T> = readonly [T, T]
 type ListedSprint = Choice & { state: 'active' | 'future' | 'closed'; originBoardId?: Id }
 type Sprint = ListedSprint & { originBoardId: Id }
-type BoardScope = Choice & { projectIds: readonly Id[] }
+type BoardScope = Choice & { projectIds: readonly Id[]; singleProjectKey?: string }
 type ColumnMapping = { columns: readonly (readonly Id[])[]; columnNames: readonly (string | null)[] }
 type ConfiguredBoard = BoardScope & ColumnMapping & { filterId: Id; jql: string }
 type ReadIssue = Omit<Issue, 'kind'> & { projectId: Id; typeId: Id | undefined; subtask: boolean }
@@ -20,6 +20,7 @@ export type ProjectScopeDiagnostic = { boardId: Id; reason: ProjectShapeReason; 
 
 // Bind evidence to the current Jira site and caller when supplying these checks on the server.
 export type TrustedEvidence = {
+  destinationFromCallerReads?: true
   destinationEligible?: Proof<{ activeSprint: Sprint; destinationSprint: Sprint; boards: Pair<ConfiguredBoard> }>
   emptyMembershipVerified?: Proof<{ activeSprint: Sprint; board: ConfiguredBoard }>
   companyManagedSoftwareVerified?: (input: { boardId: Id; projectId: Id }) => boolean
@@ -186,7 +187,7 @@ function rejectProjectConflict(row: Row, source: 'board' | 'issue'): void {
 async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence = {}): Promise<BoardScope> {
   const values = await readOffsetPages(read, agile + '/board/' + board.id + '/project/full', {}, true)
   if (values.length === 0) incomplete('board-projects-absent')
-  const projects = values.map((value) => {
+  const projects = await Promise.all(values.map(async (value) => {
     const row = record(value)
     const id = readId(row?.id)
     if (!row || !id) incomplete('response-invalid')
@@ -201,7 +202,18 @@ async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence =
         row.projectTypeKey !== "ProjectTypeKey{key='software'}") {
       unresolved.push('board-project-type-unrecognized')
     }
-    if (unresolved.length > 0) {
+    let key = typeof row.key === 'string' ? row.key.toUpperCase() : undefined
+    if (evidence.destinationFromCallerReads && values.length === 1 &&
+        (unresolved.length > 0 || projectTypeKey(row.projectTypeKey) !== 'software')) {
+      const project = record(await callerEvidence(() => read('/rest/api/3/project/' + id)))
+      if (readId(project?.id) !== id || projectTypeKey(project?.projectTypeKey) !== 'software' ||
+          typeof project?.style !== 'string' || project.style.toLowerCase() !== 'classic') {
+        incomplete('destination-unverified')
+      }
+      const directKey = typeof project.key === 'string' ? project.key.toUpperCase() : undefined
+      if (key && directKey && key !== directKey) incomplete('destination-unverified')
+      key = directKey ?? key
+    } else if (unresolved.length > 0) {
       if (values.length !== 1 || !evidence.companyManagedSoftwareVerified?.({ boardId: board.id, projectId: id })) {
         incomplete(unresolved[0])
       }
@@ -209,9 +221,12 @@ async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence =
         evidence.onProjectScopeFallback?.({ boardId: board.id, reason, resolution: 'verified-fixture' })
       }
     }
-    return { id }
-  })
-  return { ...board, projectIds: [...uniqueById(projects).keys()].sort() }
+    return { id, key }
+  }))
+  return {
+    ...board, projectIds: [...uniqueById(projects).keys()].sort(),
+    singleProjectKey: projects.length === 1 ? projects[0].key : undefined,
+  }
 }
 
 function readColumns(value: unknown): ColumnMapping {
@@ -248,12 +263,16 @@ async function readBoard(read: Read, boardId: Id, evidence?: TrustedEvidence): P
   }
 
   const filterId = readId(record(config.filter)?.id)
-  if (!filterId) incomplete('board-filter-missing')
+  const fromCallerReads = evidence?.destinationFromCallerReads === true
+  if (!filterId) incomplete(fromCallerReads ? 'destination-unverified' : 'board-filter-missing')
   const mapping = readColumns(config.columnConfig)
-  const [scope, filter] = await Promise.all([boardScope(read, choice, evidence), read('/rest/api/3/filter/' + filterId)])
+  const readFilter = () => read('/rest/api/3/filter/' + filterId)
+  const [scope, filter] = await Promise.all([
+    boardScope(read, choice, evidence), fromCallerReads ? callerEvidence(readFilter) : readFilter(),
+  ])
   const filterRow = record(filter)
   if (readId(filterRow?.id) !== filterId || typeof filterRow?.jql !== 'string' || !filterRow.jql.trim()) {
-    incomplete('response-invalid')
+    incomplete(fromCallerReads ? 'destination-unverified' : 'response-invalid')
   }
 
   return { ...scope, filterId, ...mapping, jql: filterRow.jql }
@@ -274,7 +293,8 @@ async function discoverBoards(read: Read, evidence: TrustedEvidence, allowedIds?
       await boardScope(read, candidate, evidence)
     } catch (error) {
       const result = failure(error)
-      if (result.state === 'incomplete' && result.reasons[0].startsWith('board-project')) continue
+      if (result.state === 'incomplete' &&
+          (result.reasons[0].startsWith('board-project') || result.reasons[0] === 'destination-unverified')) continue
       if (result.state === 'unavailable' && result.reason === 'access') continue
       throw error
     }
@@ -319,16 +339,41 @@ async function sprintById(read: Read, id: Id): Promise<Sprint> {
 
 async function sharedSprints<T extends ListedSprint>(
   read: Read, [first, second]: Pair<Id>, decode: (value: unknown) => T,
+  activeSprintIdForCallerProof?: Id,
 ): Promise<Map<Id, T>> {
-  const forBoard = async (id: Id) => uniqueById(
-    (await readOffsetPages(read, agile + '/board/' + id + '/sprint', { state: 'active,future' })).map(decode),
-  )
+  async function forBoard(id: Id): Promise<Map<Id, T>> {
+    const rows = await readOffsetPages(read, agile + '/board/' + id + '/sprint', { state: 'active,future' })
+    if (!activeSprintIdForCallerProof) return uniqueById(rows.map(decode))
+
+    const seen = new Set<Id>()
+    const sprints = new Map<Id, T>()
+    for (const row of rows) {
+      const sprintId = readId(record(row)?.id)
+      if (!sprintId) incomplete('response-invalid')
+      if (seen.has(sprintId)) {
+        if (sprintId === activeSprintIdForCallerProof) incomplete('response-invalid')
+        sprints.delete(sprintId)
+        continue
+      }
+      seen.add(sprintId)
+      try {
+        sprints.set(sprintId, decode(row))
+      } catch (error) {
+        if (sprintId === activeSprintIdForCallerProof) throw error
+        failure(error)
+      }
+    }
+    return sprints
+  }
   const [firstSprints, secondSprints] = await Promise.all([forBoard(first), forBoard(second)])
   const shared = new Map<Id, T>()
   for (const sprint of firstSprints.values()) {
     const other = secondSprints.get(sprint.id)
     if (!other) continue
-    if (!compatibleListedSprints(sprint, other) || sprint.state === 'closed') stale()
+    if (!compatibleListedSprints(sprint, other) || sprint.state === 'closed') {
+      if (activeSprintIdForCallerProof && sprint.id !== activeSprintIdForCallerProof) continue
+      stale()
+    }
     shared.set(sprint.id, sprint.originBoardId === undefined ? other : sprint)
   }
   return shared
@@ -336,6 +381,36 @@ async function sharedSprints<T extends ListedSprint>(
 
 function asChoice({ id, label }: Choice): Choice {
   return { id, label }
+}
+
+// Accept a project equality, an optional single label equality, and optional rank sorting.
+// Both board project reads must independently resolve the same single project.
+const projectFilter = /^\s*project\s*=\s*(?:"([a-z0-9_]+)"|([a-z0-9_]+))(?:\s+and\s+labels\s*=\s*(?:"[a-z0-9_-]+"|[a-z0-9_-]+))?(?:\s+order\s+by\s+rank(?:\s+(?:asc|desc))?)?\s*$/i
+
+function provesCallerDestination(
+  boards: Pair<ConfiguredBoard>, activeSprint: Sprint, destination: Sprint | undefined, listed: ListedSprint | undefined,
+): destination is Sprint {
+  if (!destination || destination.state !== 'future' || !listed || !compatibleListedSprints(destination, listed)) return false
+  if (!boards.some(board => board.id === activeSprint.originBoardId) ||
+      !boards.some(board => board.id === destination.originBoardId)) return false
+
+  const [first, second] = boards
+  const [projectId] = first.projectIds
+  if (projectId !== second.projectIds[0] ||
+      (first.singleProjectKey && second.singleProjectKey && first.singleProjectKey !== second.singleProjectKey)) return false
+  return boards.every(board => {
+    if (board.projectIds.length !== 1) return false
+    const project = projectFilter.exec(board.jql)
+    const operand = (project?.[1] ?? project?.[2])?.toUpperCase()
+    return operand !== undefined && (operand === projectId || operand === board.singleProjectKey)
+  })
+}
+
+function callerEvidence<T>(read: () => Promise<T>): Promise<T | undefined> {
+  return read().catch(error => {
+    failure(error)
+    return undefined
+  })
 }
 
 type ChoiceScope = {
@@ -363,19 +438,22 @@ export async function listChoices(
     if (!boardIds) return { state: 'ready', boards, activeSprints, futureSprints }
 
     const [first, second] = boardIds
+    const fromCallerReads = evidence.destinationFromCallerReads === true
     const [firstBoard, secondBoard, sprints] = await Promise.all([
       readBoard(read, first, evidence), readBoard(read, second, evidence),
-      sharedSprints(read, boardIds, scope ? readListedSprint : readSprint),
+      sharedSprints(read, boardIds, scope || fromCallerReads ? readListedSprint : readSprint,
+        fromCallerReads ? activeSprintId : undefined),
     ])
     if (!boardIds.every((id) => boards.some((board) => board.id === id))) incomplete('board-scope-unverified')
     activeSprints.push(...[...sprints.values()]
       .filter(sprint => sprint.state === 'active' &&
         (!scope || scope.sprintPairs.some(pair => pair.activeSprintId === sprint.id))).map(asChoice))
     if (!activeSprintId) return { state: 'ready', boards, activeSprints, futureSprints }
+    if (fromCallerReads && !sameValues(firstBoard.columns, secondBoard.columns)) incomplete('mapping-mismatch')
 
-    // The scoped fixture listing may omit origins. Confirm its selected sprints directly before using the proof.
+    // Board listings can omit sprint origins. The direct read supplies the missing evidence.
     async function verifySprint(listing: ListedSprint): Promise<Sprint> {
-      if (!scope) return requireSprintOrigin(listing)
+      if (!scope && !fromCallerReads) return requireSprintOrigin(listing)
       const current = await sprintById(read, listing.id)
       if (!compatibleListedSprints(current, listing)) stale()
       return current
@@ -384,12 +462,15 @@ export async function listChoices(
     const listedActive = sprints.get(activeSprintId)
     if (listedActive?.state !== 'active') incomplete('active-sprint-unverified')
     const activeSprint = await verifySprint(listedActive)
+    const configuredBoards: Pair<ConfiguredBoard> = [firstBoard, secondBoard]
     for (const listing of sprints.values()) {
       if (listing.state !== 'future' || (scopedPair && listing.id !== scopedPair.destinationSprintId)) continue
-      const destinationSprint = await verifySprint(listing)
-      if (await proves(evidence.destinationEligible, {
-        activeSprint, destinationSprint, boards: [firstBoard, secondBoard],
-      })) {
+      const destinationSprint = fromCallerReads
+        ? await callerEvidence(() => sprintById(read, listing.id))
+        : await verifySprint(listing)
+      if (destinationSprint && (fromCallerReads
+        ? provesCallerDestination(configuredBoards, activeSprint, destinationSprint, listing)
+        : await proves(evidence.destinationEligible, { activeSprint, destinationSprint, boards: configuredBoards }))) {
         futureSprints.push(asChoice(destinationSprint))
       }
     }
@@ -506,9 +587,15 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const { activeSprintId, boardIds, destinationSprintId } = selection
     const [first, second] = boardIds
     const { read, proves } = boundedReader(get)
+    const fromCallerReads = evidence.destinationFromCallerReads === true
+    const callerProof = fromCallerReads ? activeSprintId : undefined
+    const readDestination = () => fromCallerReads
+      ? callerEvidence(() => sprintById(read, destinationSprintId))
+      : sprintById(read, destinationSprintId)
     const [activeSprint, destinationSprint, firstBoard, secondBoard, sprints] = await Promise.all([
-      sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds, readListedSprint),
+      sprintById(read, activeSprintId), readDestination(),
+      readBoard(read, first, evidence), readBoard(read, second, evidence),
+      sharedSprints(read, boardIds, readListedSprint, callerProof),
     ])
     if (activeSprint.state === 'closed') stale('sprint-closed')
     if (activeSprint.state !== 'active') stale()
@@ -519,7 +606,9 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
 
     const sharedDestination = sprints.get(destinationSprintId)
     const boards: Pair<ConfiguredBoard> = [firstBoard, secondBoard]
-    if (!sharedDestination || destinationSprint.state !== 'future' || !compatibleListedSprints(destinationSprint, sharedDestination)) {
+    if (!sharedDestination || destinationSprint?.state !== 'future' ||
+        !compatibleListedSprints(destinationSprint, sharedDestination) ||
+        (fromCallerReads && !provesCallerDestination(boards, activeSprint, destinationSprint, sharedDestination))) {
       incomplete('destination-unverified')
     }
 
@@ -538,14 +627,18 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
       boardIssues[index].size > 0 || proves(evidence.emptyMembershipVerified, { activeSprint, board }),
     ))
 
-    const destinationVerified = await proves(evidence.destinationEligible, { activeSprint, destinationSprint, boards })
+    const destinationVerified = fromCallerReads || await proves(evidence.destinationEligible, { activeSprint, destinationSprint, boards })
 
     const [finalActive, finalDestination, finalFirst, finalSecond, finalSprints] = await Promise.all([
-      sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds, readListedSprint),
+      sprintById(read, activeSprintId), readDestination(),
+      readBoard(read, first, evidence), readBoard(read, second, evidence),
+      sharedSprints(read, boardIds, readListedSprint, callerProof),
     ])
     if (finalActive.state === 'closed') stale('sprint-closed')
-    if (!sameSprint(activeSprint, finalActive) || !sameSprint(destinationSprint, finalDestination) ||
+    if (fromCallerReads && !provesCallerDestination(
+      [finalFirst, finalSecond], finalActive, finalDestination, finalSprints.get(destinationSprintId),
+    )) incomplete('destination-unverified')
+    if (!sameSprint(activeSprint, finalActive) || !finalDestination || !sameSprint(destinationSprint, finalDestination) ||
         !sameValues(boardInputs(firstBoard), boardInputs(finalFirst)) ||
         !sameValues(boardInputs(secondBoard), boardInputs(finalSecond)) ||
         !matchesListedSprint(finalActive, finalSprints) || !matchesListedSprint(finalDestination, finalSprints)) stale()

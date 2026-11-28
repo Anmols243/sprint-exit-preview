@@ -85,7 +85,7 @@ it('pages boards and shared sprints and returns only the evidenced destination I
   })
 })
 
-it('requires an origin in each board sprint list before exposing production active choices', async () => {
+it('exposes a shared active choice when a board list omits its origin', async () => {
   const get = jira()
   const missingOrigin = '/rest/agile/1.0/board/21/sprint'
   const callerRead: typeof get = async (path, query) => {
@@ -104,7 +104,7 @@ it('requires an origin in each board sprint list before exposing production acti
   const context = {} as Parameters<typeof handler>[0]['context']
   expect(await handler({ context, call: {
     functionKey: 'listChoices', payload: { boardIds: selection.boardIds },
-  } })).toEqual({ state: 'incomplete', reasons: ['response-invalid'] })
+  } })).toMatchObject({ state: 'ready', activeSprints: [{ id: '107', label: 'Shared Sprint' }] })
 })
 
 it('validates untrusted Jira IDs before running requests', async () => {
@@ -350,6 +350,68 @@ async function siteBReport(payload: unknown = siteBSelection, installContext = s
     runtime.environmentType = 'DEVELOPMENT'
   }
 }
+
+it.each([
+  'eligible', 'missing from one board', 'active on the direct read', 'scoped by an ambiguous filter',
+  'listed with contradictory origins', 'listed with a malformed origin', 'in a project denied on corroboration',
+  'listed on boards with mismatched status mappings', 'listed on a board with a denied filter',
+])(
+  'uses caller proof in the standard resolver when the destination is %s', async scenario => {
+    const selected = { boardIds: ['201', '202'] as const, activeSprintId: '601', destinationSprintId: '602' }
+    const active = { id: 601, name: 'Fresh active', state: 'active' }
+    const next = { id: 602, name: 'Fresh next', state: 'future' }
+    const board = '/rest/agile/1.0/board'
+    const page = (values: unknown[]) => ({ startAt: 0, isLast: true, values })
+    siteBFixture({
+      [board]: { body: page(selected.boardIds.map(id => ({ id, name: 'Board ' + id, type: 'scrum' }))) },
+      [board + '/201/sprint']: { body: page([active, scenario === 'listed with contradictory origins'
+        ? { ...next, originBoardId: 201 } : next]) },
+      [board + '/202/sprint']: { body: page(scenario === 'missing from one board' ? [active] : [active, {
+        ...next,
+        originBoardId: scenario === 'listed with a malformed origin' ? 'unknown' : 202,
+      }]) },
+      ...(scenario === 'listed on boards with mismatched status mappings' ? {
+        [board + '/202/configuration']: {
+          body: { id: 202, filter: { id: 52 }, columnConfig: { columns: [...siteBColumns].reverse() } },
+        },
+      } : {}),
+      '/rest/agile/1.0/sprint/602': {
+        body: { ...next, originBoardId: 202, state: scenario === 'active on the direct read' ? 'active' : 'future' },
+      },
+      '/rest/api/3/project/10202': {
+        status: scenario === 'in a project denied on corroboration' ? 403 : 200,
+        body: { ...siteBProject, style: 'classic', projectTypeKey: 'software' },
+      },
+      '/rest/api/3/filter/51': {
+        status: scenario === 'listed on a board with a denied filter' ? 403 : 200,
+        body: { id: 51, jql: scenario === 'scoped by an ambiguous filter'
+          ? 'project = SXB OR labels = mobile ORDER BY Rank ASC'
+          : 'project = SXB AND labels = mobile ORDER BY Rank ASC' },
+      },
+    }, selected, { originBoardId: 202 })
+    const invoke = (functionKey: string, payload: unknown) => handler(
+      { context: {}, call: { functionKey, payload } }, { principal: { accountId: 'test-caller' } },
+    )
+    const choices = await invoke('listChoices', selected)
+    const reviewed = await invoke('review', selected) as ReviewReply
+    if (scenario !== 'eligible') {
+      const reason = scenario === 'listed on boards with mismatched status mappings' ? 'mapping-mismatch' : 'destination-unverified'
+      const expected = { state: 'incomplete', reasons: [reason] }
+      expect(choices).toEqual(expected)
+      expect(reviewed).toEqual(expected)
+      return
+    }
+    expect(choices).toMatchObject({ state: 'ready', futureSprints: [{ id: '602', label: 'Fresh next' }] })
+    expect(reviewed.state).toBe('ready')
+    if (reviewed.state !== 'ready') return
+    vi.mocked(kvs.set).mockResolvedValueOnce(undefined)
+    const locked = await invoke('lock', { selection: selected, reviewedHash: reviewed.reviewedHash })
+    expect(locked).toMatchObject({ state: 'locked', id: expect.any(String) })
+    const saved = vi.mocked(kvs.set).mock.calls.at(-1)?.[1] as Snapshot
+    vi.mocked(kvs.get).mockResolvedValueOnce(saved)
+    expect(await invoke('open', { id: saved.id })).toMatchObject({ state: 'fresh', selection: selected })
+  },
+)
 
 it('returns only Jira-read numeric fixture membership after verifying Site B', async () => {
   siteBFixture()
@@ -711,9 +773,13 @@ it('withholds a development preview when current board membership differs from t
   expect(await callSiteBPreview('review')).toEqual({ state: 'incomplete', reasons: ['fixture-membership-mismatch'] })
 })
 
-it('keeps the regular resolver fail-closed for Site B even in a development environment', async () => {
+it('keeps the standard resolver fail-closed for Site B when its filter scope is ambiguous', async () => {
   const body = [{ ...siteBProject, style: 'CLASSIC' }]
-  siteBFixture({ [mobilePath + '/project/full']: { body }, '/rest/agile/1.0/board/180/project/full': { body } })
+  siteBFixture({
+    [mobilePath + '/project/full']: { body },
+    '/rest/agile/1.0/board/180/project/full': { body },
+    '/rest/api/3/filter/51': { body: { id: 51, jql: 'project = SXB OR labels = sprint-exit-mobile' } },
+  })
   expect(await handler({ context: {}, call: { functionKey: 'review', payload: siteBSelection } }, {
     installContext: siteBInstall, principal: { accountId: 'fixture-caller' },
   })).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
