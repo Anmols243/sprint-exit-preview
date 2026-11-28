@@ -7,9 +7,10 @@ import { jiraGetAsCaller } from '../src/jira/transport'
 import { jira, selection, trustedEvidence } from './fixtures/shared-sprint'
 
 const requestJira = vi.hoisted(() => vi.fn())
+const runtime = vi.hoisted(() => ({ environmentType: 'DEVELOPMENT' }))
 vi.mock(import('@forge/api'), async (importOriginal) => {
   const actual = await importOriginal()
-  return { ...actual, default: { ...actual.default, asUser: () => ({ requestJira }) } }
+  return { ...actual, getAppContext: () => runtime, default: { ...actual.default, asUser: () => ({ requestJira }) } }
 })
 
 it.each([
@@ -27,8 +28,8 @@ it.each([
   ['board-project-conflicts-with-filter', { state: 'stale', reason: 'inputs-changed' }],
   ['missing-sprint-wide-issue', { state: 'stale', reason: 'inputs-changed' }],
   ['wrong-sprint-id', { state: 'stale', reason: 'inputs-changed' }],
-  ['team-managed', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
-  ['missing-project-style', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
+  ['team-managed', { state: 'incomplete', reasons: ['board-project-style-non-classic'] }],
+  ['missing-project-style', { state: 'incomplete', reasons: ['board-project-style-missing'] }],
   ['duplicate-mapping', { state: 'incomplete', reasons: ['mapping-invalid'] }],
   ['denied-board', { state: 'incomplete', reasons: ['route-denied'] }],
   ['issue-type-metadata-denied', { state: 'incomplete', reasons: ['route-denied'] }],
@@ -232,9 +233,181 @@ it('reports the denied route in the development harness without a Jira payload',
   const report = await validationHandler({ context, call: { functionKey: 'runCapture', payload: selection } })
   expect(report).toEqual({
     summary: { state: 'incomplete', reasons: ['route-denied'] },
+    diagnostics: [],
     routes: expect.arrayContaining([
       { path: '/rest/agile/1.0/board/22', status: 404, outcome: 'denied' },
     ]),
   })
   expect(JSON.stringify(report)).not.toContain('TEAM-')
+})
+
+const siteBInstall = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494c96a1429'
+const siteBSelection = { boardIds: ['181', '180'], activeSprintId: '5208', destinationSprintId: '5209' } as const
+const siteBProject = { id: 10202, key: 'SXB', name: 'Disposable fixture', projectTypeKey: "ProjectTypeKey{key='software'}" }
+const mobilePath = '/rest/agile/1.0/board/181'
+const mobileIssuesPath = '/rest/software/1.0/board/181/sprint/5208/issue'
+
+function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
+  boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
+}) {
+  const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId: 180 }
+  const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId: 180 }
+  const issues = [[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']].map(([id, key]) => ({
+    id, key, fields: {
+      sprint: activeSprint, issuetype: { id: '90', subtask: false }, project: { id: '10202' },
+      status: { id: '10', name: 'To Do' }, subtasks: [],
+    },
+  }))
+  const issuePage = (selectedIssues: typeof issues) => ({ issues: selectedIssues, isLast: true })
+  const boardPath = '/rest/agile/1.0/board/'
+  const agileSprintPath = '/rest/agile/1.0/sprint/'
+  const issuePath = '/sprint/' + selected.activeSprintId + '/issue'
+  const boardRequests = selected.boardIds.flatMap((id, index) => {
+    const path = boardPath + id
+    const filterId = index + 51
+    return [
+      [path, { id: Number(id), name: 'Fixture board ' + id, type: 'scrum' }],
+      [path + '/project/full', [siteBProject]],
+      [path + '/sprint', { startAt: 0, isLast: true, values: [activeSprint, futureSprint] }],
+      [path + '/configuration', {
+        id: Number(id), type: 'scrum', filter: { id: filterId },
+        columnConfig: { columns: [{ statuses: [{ id: '10' }] }, { statuses: [{ id: '20' }] }] },
+      }],
+      ['/rest/api/3/filter/' + filterId, { id: filterId, jql: 'project = SXB ORDER BY Rank ASC' }],
+      ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === '181' ? [issues[0], issues[2]] : issues)],
+    ] as const
+  })
+  const responses = new Map<string, unknown>([
+    ...boardRequests,
+    [agileSprintPath + selected.activeSprintId, activeSprint],
+    [agileSprintPath + selected.destinationSprintId, futureSprint],
+    ['/rest/software/1.0' + issuePath, issuePage(issues)],
+    ['/rest/api/3/issuetype/90', { id: '90', hierarchyLevel: 0, subtask: false }],
+  ])
+  requestJira.mockImplementation(async ({ value }: { value: string }) => {
+    const { pathname } = new URL(value, 'https://jira.invalid')
+    if (!(pathname in overrides) && !responses.has(pathname)) throw new Error('Unexpected Jira read')
+    return {
+      status: overrides[pathname]?.status ?? 200,
+      json: async () => overrides[pathname]?.body ?? responses.get(pathname),
+    }
+  })
+}
+
+async function siteBReport(payload: unknown = siteBSelection, installContext = siteBInstall, environmentType = 'DEVELOPMENT') {
+  const context = {
+    installContext: siteBInstall,
+    cloudId: 'cc73337f-72d6-46b8-80ce-3494c96a1429',
+    environmentType: 'DEVELOPMENT',
+  } as Parameters<typeof validationHandler>[0]['context']
+  runtime.environmentType = environmentType
+  try {
+    return await validationHandler({ context, call: { functionKey: 'runCapture', payload } }, { installContext })
+  } finally {
+    runtime.environmentType = 'DEVELOPMENT'
+  }
+}
+
+it('returns only Jira-read numeric fixture membership after verifying Site B', async () => {
+  siteBFixture()
+  const report = await siteBReport()
+  expect(report).toMatchObject({
+    summary: {
+      state: 'ready',
+      sprintMemberIds: ['74011', '74013', '74018'],
+      boards: [{ id: '181', memberIds: ['74011', '74018'] }, { id: '180', memberIds: ['74011', '74013', '74018'] }],
+    },
+    diagnostics: expect.arrayContaining([
+      { boardId: '181', reason: 'board-project-style-missing', resolution: 'verified-fixture' },
+      { boardId: '180', reason: 'board-project-style-missing', resolution: 'verified-fixture' },
+    ]),
+  })
+  expect(JSON.stringify(report)).not.toMatch(/SXB|Disposable fixture|ORDER BY/)
+})
+
+it('uses recognized classic scope on Site B without the fixture management fallback', async () => {
+  const body = [{ ...siteBProject, style: 'CLASSIC' }]
+  siteBFixture({ [mobilePath + '/project/full']: { body }, '/rest/agile/1.0/board/180/project/full': { body } })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'ready' }, diagnostics: [] })
+})
+
+it('withholds the destination on another site even when Jira confirms company-managed boards', async () => {
+  const body = [{ ...siteBProject, style: 'CLASSIC' }]
+  siteBFixture({ [mobilePath + '/project/full']: { body }, '/rest/agile/1.0/board/180/project/full': { body } })
+  expect(await siteBReport(siteBSelection, 'ari:cloud:jira::site/different-cloud')).toMatchObject({
+    summary: { state: 'incomplete', reasons: ['destination-unverified'] }, diagnostics: [],
+  })
+})
+
+it.each([
+  ['different installation', 'ari:cloud:jira::site/different-cloud', 'DEVELOPMENT', 'board-project-style-missing'],
+  ['missing installation', '', 'DEVELOPMENT', 'board-project-style-missing'],
+  ['staging runtime', siteBInstall, 'STAGING', 'development-only'],
+  ['production runtime', siteBInstall, 'PRODUCTION', 'development-only'],
+])('withholds Site B evidence in a %s despite matching browser context', async (_, install, environment, reason) => {
+  siteBFixture()
+  const report = await siteBReport({ ...siteBSelection, installContext: siteBInstall, destinationEligible: true }, install, environment)
+  expect(report).toMatchObject({ summary: { state: 'incomplete', reasons: [reason] } })
+})
+
+it.each([
+  [{ ...siteBSelection, boardIds: ['181', '182'] } as const, 'board-project-style-missing'],
+  [{ ...siteBSelection, activeSprintId: '5210' }, 'board-project-style-missing'],
+  [{ ...siteBSelection, destinationSprintId: '5210' }, 'destination-unverified'],
+])('rejects fixture evidence for unexpected selected IDs %j', async (selected, reason) => {
+  siteBFixture({}, selected)
+  expect(await siteBReport(selected)).toMatchObject({ summary: { state: 'incomplete', reasons: [reason] } })
+})
+
+it.each([
+  [{ id: 10203 }, 'board-project-style-missing'],
+  [{ style: 'NEXT_GEN' }, 'board-project-style-non-classic'],
+  [{ style: { key: 'next-gen' } }, 'board-project-style-non-classic'],
+  [{ style: 'unrecognized shape', projectTypeKey: "ProjectTypeKey{key='business'}" }, 'board-project-type-unexpected'],
+  [{ style: 'unrecognized shape', projectTypeKey: { key: 'service_desk' } }, 'board-project-type-unexpected'],
+])('rejects corroborating project evidence that is outside the fixture or conflicts %j', async (change, reason) => {
+  siteBFixture({ [mobilePath + '/project/full']: { body: [{ ...siteBProject, ...change }] } })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: [reason] } })
+})
+
+it('reports an unrecognized project style without exposing it', async () => {
+  siteBFixture({ [mobilePath + '/project/full']: { body: [{ ...siteBProject, style: 'private-shape' }] } })
+  const report = await siteBReport()
+  expect(report).toMatchObject({ summary: { state: 'ready' }, diagnostics: expect.arrayContaining([
+    { boardId: '181', reason: 'board-project-style-unrecognized', resolution: 'verified-fixture' },
+  ]) })
+  expect(JSON.stringify(report)).not.toContain('private-shape')
+})
+
+it.each([
+  [mobilePath, { status: 403 }, 'route-denied'],
+  [mobilePath, { body: { id: 181, name: 'Mobile', type: 'kanban' } }, 'board-type-unverified'],
+  [mobilePath + '/configuration', { body: { id: 181, type: 'scrum' } }, 'board-filter-missing'],
+  [mobilePath + '/project/full', { body: [] }, 'board-projects-absent'],
+  [mobilePath + '/configuration', { body: {
+    id: 181, type: 'scrum', filter: { id: 51 },
+    columnConfig: { columns: [{ statuses: [{ id: '20' }] }, { statuses: [{ id: '10' }] }] },
+  } }, 'mapping-mismatch'],
+  [mobileIssuesPath, { body: { issues: [], isLast: true } }, 'membership-unverified'],
+  [mobilePath + '/sprint', { body: {
+    startAt: 0, isLast: true, values: [{ id: 5208, name: 'Shared active', state: 'active', originBoardId: 180 }],
+  } }, 'destination-unverified'],
+] as const)('keeps Site B incomplete when %s returns %j', async (path, response, reason) => {
+  siteBFixture({ [path]: response })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: [reason] } })
+})
+
+it.each([null, { ...siteBSelection, destinationSprintId: '../5209' }])('refuses malformed selection %j before reading Jira', async (payload) => {
+  const report = await siteBReport(payload)
+  expect(report).toMatchObject({ summary: { state: 'incomplete', reasons: ['invalid-selection'] }, routes: [] })
+})
+
+it('rejects a nonempty HTTP 200 intersection that omits a baseline issue', async () => {
+  siteBFixture({ [mobileIssuesPath]: { body: { isLast: true, issues: [{
+    id: 74011, key: 'SXB-1', fields: {
+      sprint: { id: 5208, state: 'active' }, issuetype: { id: '90', subtask: false }, project: { id: '10202' },
+      status: { id: '10', name: 'To Do' }, subtasks: [],
+    },
+  }] } } })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['fixture-membership-mismatch'] } })
 })

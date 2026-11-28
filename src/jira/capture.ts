@@ -13,11 +13,15 @@ type ReadIssue = Omit<Issue, 'kind'> & { projectId: Id; typeId: Id | undefined; 
 type ChoiceInput = { boardIds?: Selection['boardIds']; activeSprintId?: Id }
 
 type Proof<T> = (input: T) => boolean | Promise<boolean>
+type ProjectShapeReason = 'board-project-style-missing' | 'board-project-style-unrecognized' | 'board-project-type-unrecognized'
+export type ProjectScopeDiagnostic = { boardId: Id; reason: ProjectShapeReason; resolution: 'verified-fixture' }
 
 // Bind evidence to the current Jira site and caller when supplying these checks on the server.
 export type TrustedEvidence = {
   destinationEligible?: Proof<{ activeSprint: Sprint; destinationSprint: Sprint; boards: Pair<ConfiguredBoard> }>
   emptyMembershipVerified?: Proof<{ activeSprint: Sprint; board: ConfiguredBoard }>
+  companyManagedSoftwareVerified?: (input: { boardId: Id; projectId: Id }) => boolean
+  onProjectScopeFallback?: (diagnostic: ProjectScopeDiagnostic) => void
 }
 
 const agile = '/rest/agile/1.0'
@@ -160,18 +164,39 @@ function uniqueById<T extends { id: Id }>(values: readonly T[]): Map<Id, T> {
   return result
 }
 
-async function boardScope(read: Read, board: Choice): Promise<BoardScope> {
+function projectTypeKey(value: unknown): string | undefined {
+  const key = record(value)?.key ?? value
+  if (typeof key !== 'string') return undefined
+  return (/^ProjectTypeKey\{key='([a-z][a-z0-9_-]*)'\}$/i.exec(key)?.[1] ??
+    /^[a-z][a-z0-9_-]*$/i.exec(key)?.[0])?.toLowerCase()
+}
+
+async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence = {}): Promise<BoardScope> {
   const values = await readOffsetPages(read, agile + '/board/' + board.id + '/project/full', {}, true)
-  if (values.length === 0) incomplete('board-scope-unverified')
+  if (values.length === 0) incomplete('board-projects-absent')
   const projects = values.map((value) => {
     const row = record(value)
     const id = readId(row?.id)
     if (!row || !id) incomplete('response-invalid')
-    const style = typeof row.style === 'string' ? row.style.toLowerCase() : row.style
-    if (style !== 'classic' ||
-        (row.projectTypeKey !== undefined &&
-          row.projectTypeKey !== 'software' && row.projectTypeKey !== "ProjectTypeKey{key='software'}")) {
-      incomplete('board-scope-unverified')
+
+    const type = projectTypeKey(row.projectTypeKey)
+    if (type !== undefined && type !== 'software') incomplete('board-project-type-unexpected')
+    const styleValue = record(row.style)?.key ?? row.style
+    const style = typeof styleValue === 'string' ? styleValue.toLowerCase().trim().replace(/[ _]/g, '-') : undefined
+    if (style === 'next-gen' || style === 'nextgen' || style === 'team-managed') incomplete('board-project-style-non-classic')
+
+    const unresolved: ProjectShapeReason[] = []
+    if (style !== 'classic') {
+      unresolved.push(row.style == null || style === '' ? 'board-project-style-missing' : 'board-project-style-unrecognized')
+    }
+    if (row.projectTypeKey !== undefined && type === undefined) unresolved.push('board-project-type-unrecognized')
+    if (unresolved.length > 0) {
+      if (values.length !== 1 || !evidence.companyManagedSoftwareVerified?.({ boardId: board.id, projectId: id })) {
+        incomplete(unresolved[0])
+      }
+      for (const reason of unresolved) {
+        evidence.onProjectScopeFallback?.({ boardId: board.id, reason, resolution: 'verified-fixture' })
+      }
     }
     return { id }
   })
@@ -197,20 +222,20 @@ function readColumns(value: unknown): readonly (readonly Id[])[] {
   })
 }
 
-async function readBoard(read: Read, boardId: Id): Promise<ConfiguredBoard> {
+async function readBoard(read: Read, boardId: Id, evidence?: TrustedEvidence): Promise<ConfiguredBoard> {
   const path = agile + '/board/' + boardId
   const [metadata, configuration] = await Promise.all([read(path), read(path + '/configuration')])
   const choice = readChoice(metadata)
   const config = record(configuration)
   if (!config || choice.id !== boardId || readId(config.id) !== boardId) incomplete('response-invalid')
   if (record(metadata)?.type !== 'scrum' || (config.type !== undefined && config.type !== 'scrum')) {
-    incomplete('board-scope-unverified')
+    incomplete('board-type-unverified')
   }
 
   const filterId = readId(record(config.filter)?.id)
-  if (!filterId) incomplete('board-scope-unverified')
+  if (!filterId) incomplete('board-filter-missing')
   const columns = readColumns(config.columnConfig)
-  const [scope, filter] = await Promise.all([boardScope(read, choice), read('/rest/api/3/filter/' + filterId)])
+  const [scope, filter] = await Promise.all([boardScope(read, choice, evidence), read('/rest/api/3/filter/' + filterId)])
   const filterRow = record(filter)
   if (readId(filterRow?.id) !== filterId || typeof filterRow?.jql !== 'string' || !filterRow.jql.trim()) {
     incomplete('response-invalid')
@@ -232,7 +257,7 @@ async function discoverBoards(read: Read): Promise<Choice[]> {
       await boardScope(read, candidate)
     } catch (error) {
       const result = failure(error)
-      if (result.state === 'incomplete' && result.reasons[0] === 'board-scope-unverified') continue
+      if (result.state === 'incomplete' && result.reasons[0].startsWith('board-project')) continue
       if (result.state === 'unavailable' && result.reason === 'access') continue
       throw error
     }
@@ -421,7 +446,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const { read, proves } = boundedReader(get)
     const [activeSprint, destinationSprint, firstBoard, secondBoard, sprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds),
+      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds),
     ])
     if (activeSprint.state === 'closed') stale('sprint-closed')
     if (activeSprint.state !== 'active') stale()
@@ -453,7 +478,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
 
     const [finalActive, finalDestination, finalFirst, finalSecond, finalSprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds),
+      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds),
     ])
     if (finalActive.state === 'closed') stale('sprint-closed')
     if (!sameSprint(activeSprint, finalActive) || !sameSprint(destinationSprint, finalDestination) ||

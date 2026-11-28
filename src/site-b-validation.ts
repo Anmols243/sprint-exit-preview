@@ -1,14 +1,60 @@
-﻿import { makeResolver } from '@forge/resolver'
-import { capturePreview } from './jira/capture'
+import { getAppContext } from '@forge/api'
+import { makeResolver, type Request } from '@forge/resolver'
+import { capturePreview, type ProjectScopeDiagnostic, type TrustedEvidence } from './jira/capture'
 import { jiraGetAsCaller } from './jira/transport'
-import type { Selection } from './preview/types'
+import type { Capture, Selection } from './preview/types'
 
 type ReadEvidence = { path: string; status: number; outcome: string }
 
+// Site B's public tenant_info response binds one-atlas-qaax.atlassian.net to this Jira site ARI.
+const fixtureInstallContext = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494c96a1429'
+const broadBoardId = '180'
+const mobileBoardId = '181'
+const fixtureProjectId = '10202'
+const fixtureActiveSprintId = '5208'
+const fixtureDestinationSprintId = '5209'
+
+function matchesFixtureBoards(boardIds: readonly string[] | undefined): boolean {
+  return Array.isArray(boardIds) && boardIds.length === 2 &&
+    boardIds.includes(broadBoardId) && boardIds.includes(mobileBoardId)
+}
+
+function fixtureEvidence(installContext: unknown, selection: Selection): TrustedEvidence {
+  if (installContext !== fixtureInstallContext || selection?.activeSprintId !== fixtureActiveSprintId ||
+      !matchesFixtureBoards(selection.boardIds)) return {}
+
+  return {
+    companyManagedSoftwareVerified: ({ boardId, projectId }) =>
+      (boardId === broadBoardId || boardId === mobileBoardId) && projectId === fixtureProjectId,
+    // Both native Complete Sprint dialogs offered this destination for the disposable fixture.
+    destinationEligible: ({ activeSprint, destinationSprint, boards }) =>
+      activeSprint.id === fixtureActiveSprintId && destinationSprint.id === fixtureDestinationSprintId &&
+      matchesFixtureBoards(boards.map(({ id }) => id)) &&
+      boards.every(({ projectIds }) => projectIds.length === 1 && projectIds[0] === fixtureProjectId),
+  }
+}
+
+function hasFixtureMembership(capture: Capture): boolean {
+  const keyById = new Map(capture.issues.map(({ id, key }) => [id, key]))
+  const broadKeys = ['SXB-1', 'SXB-2', 'SXB-3']
+  const mobileKeys = ['SXB-1', 'SXB-3']
+  const matches = (ids: readonly string[], expected: readonly string[]) => {
+    const keys = new Set(ids.map((id) => keyById.get(id)))
+    return ids.length === expected.length && expected.every((key) => keys.has(key))
+  }
+  return matches([...keyById.keys()], broadKeys) &&
+    capture.boards.every(({ id, memberIds }) => matches(memberIds, id === mobileBoardId ? mobileKeys : broadKeys))
+}
+
 export const handler = makeResolver({
-  runCapture: async ({ payload }: { payload: Selection }) => {
+  runCapture: async ({ payload, context }: Request<Selection>) => {
+    if (getAppContext().environmentType?.toUpperCase() !== 'DEVELOPMENT') {
+      return { summary: { state: 'incomplete', reasons: ['development-only'] }, routes: [], diagnostics: [] }
+    }
+
     const read = jiraGetAsCaller()
     const routes: ReadEvidence[] = []
+    const diagnostics = new Map<string, ProjectScopeDiagnostic>()
     const result = await capturePreview(async (path, query) => {
       const response = await read(path, query)
       const { status, body } = response
@@ -20,11 +66,22 @@ export const handler = makeResolver({
         : [401, 403, 404].includes(status) ? 'denied' : 'failed'
       routes.push({ path, status, outcome })
       return response
-    }, payload)
+    }, payload, {
+      ...fixtureEvidence(context.installContext, payload),
+      onProjectScopeFallback: (diagnostic) => {
+        diagnostics.set(diagnostic.boardId + ':' + diagnostic.reason, diagnostic)
+      },
+    })
 
-    const summary = result.state === 'ready'
-      ? { state: result.state, boards: result.capture.boards.map(({ id, memberIds }) => ({ id, memberIds })) }
-      : result
-    return { summary, routes }
+    if (result.state !== 'ready') return { summary: result, routes, diagnostics: [...diagnostics.values()] }
+    const { capture } = result
+    const summary = hasFixtureMembership(capture)
+      ? {
+          state: result.state,
+          sprintMemberIds: capture.issues.map(({ id }) => id),
+          boards: capture.boards.map(({ id, memberIds }) => ({ id, memberIds })),
+        }
+      : { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }
+    return { summary, routes, diagnostics: [...diagnostics.values()] }
   },
 })
