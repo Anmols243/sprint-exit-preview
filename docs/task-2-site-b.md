@@ -42,3 +42,13 @@ The label-removal run stopped at the shared active-sprint check, before the issu
 The initial Ready and mapping runs were observed live. Their individual route paths were not retained verbatim. Anmol reported a full 28-row transcript for the final Ready run and verbatim routes for the other negative runs. The table records the supplied results without reconstructing missing route rows.
 
 Sprint 5208 remained active. Mobile mappings, labels, and caller membership were restored. Task 3 has yet to start.
+
+## Task 4 live snapshot acceptance
+
+Anmol reported this Site B check on development v4.0.0, build commit `aab59ed6e9af13872eaa8f59f478ed8f8f3fba91`. The licensed non-admin caller locked preview `56758cb0-244a-40f9-a061-88b78c233239`. The baseline reopen returned `fresh`, with SXB-1, SXB-2, SXB-3 and `changedIds: ["66401"]`.
+
+An admin restricted only SXB-2 with a test issue-security level. The caller could see SXB-1 and SXB-3, while direct access and search both withheld SXB-2. Reopening the same preview returned exactly `{"state":"unavailable","reason":"access"}`. The response contained no saved issue keys, IDs, rows, counts, or changed IDs.
+
+After the admin removed the restriction, disassociated the test scheme, and reverted temporary permission and role changes, SXB-2 was visible again and the same preview returned `fresh` with its original rows. Sprint 5208 remained active throughout.
+
+**Task 4 live acceptance passed.**
