@@ -33,6 +33,15 @@ function jiraRoute(path: string, query: Query = {}) {
   const boardIssues = /^\/rest\/software\/1\.0\/board\/([1-9][0-9]*)\/sprint\/([1-9][0-9]*)\/issue$/.exec(path)
   if (boardIssues) return route`/rest/software/1.0/board/${boardIssues[1]}/sprint/${boardIssues[2]}/issue?${params}`
 
+  if (path === '/rest/api/3/search/jql') {
+    const reconcileIssues = params.get('reconcileIssues')
+    if (reconcileIssues !== null) {
+      params.delete('reconcileIssues')
+      for (const id of reconcileIssues.split(',')) params.append('reconcileIssues', id)
+    }
+    return route`/rest/api/3/search/jql?${params}`
+  }
+
   const filter = /^\/rest\/api\/3\/filter\/([1-9][0-9]*)$/.exec(path)
   if (filter) return route`/rest/api/3/filter/${filter[1]}`
 

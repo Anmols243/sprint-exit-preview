@@ -1,10 +1,14 @@
 import { NeedsAuthenticationError } from '@forge/api'
+import { kvs } from '@forge/kvs'
 import { expect, it, vi } from 'vitest'
 import { handler } from '../src/index'
 import { handler as validationHandler } from '../src/site-b-validation'
 import { capturePreview, listChoices } from '../src/jira/capture'
 import { jiraGetAsCaller } from '../src/jira/transport'
+import { fingerprint, type Snapshot } from '../src/previews/snapshots'
 import { jira, selection, trustedEvidence } from './fixtures/shared-sprint'
+
+vi.mock('@forge/kvs', () => ({ kvs: { get: vi.fn(), set: vi.fn() } }))
 
 const requestJira = vi.hoisted(() => vi.fn())
 const runtime = vi.hoisted(() => ({ environmentType: 'DEVELOPMENT' }))
@@ -317,6 +321,7 @@ function siteBFixture(overrides: Record<string, { body?: unknown; status?: numbe
     [agileSprintPath + selected.destinationSprintId, futureSprint],
     ['/rest/software/1.0' + issuePath, issuePage(issues)],
     ['/rest/api/3/issuetype/90', { id: '90', hierarchyLevel: 0, subtask: false }],
+    ['/rest/api/3/search/jql', { issues: issues.map(({ id, key }) => ({ id, key })), isLast: true }],
   ])
   requestJira.mockImplementation(async ({ value }: { value: string }) => {
     const { pathname } = new URL(value, 'https://jira.invalid')
@@ -549,4 +554,129 @@ it('rejects a nonempty HTTP 200 intersection that omits a baseline issue', async
     },
   }] } } })
   expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['fixture-membership-mismatch'] } })
+})
+
+
+function callSiteBPreview(
+  functionKey: string, payload: unknown = siteBSelection, installContext = siteBInstall, accountId: string | null = 'fixture-caller',
+) {
+  return validationHandler({
+    context: { installContext: siteBInstall, environmentType: 'DEVELOPMENT', accountId: 'browser-forgery' },
+    call: { functionKey, payload },
+  }, { installContext, principal: accountId === null ? {} : { accountId } })
+}
+
+it.each([
+  { environmentType: 'PRODUCTION', installContext: siteBInstall, reason: 'development-only' },
+  { environmentType: 'STAGING', installContext: siteBInstall, reason: 'development-only' },
+  { environmentType: 'DEVELOPMENT', installContext: 'ari:cloud:jira::site/different-cloud', reason: 'site-unverified' },
+])('blocks all snapshot calls outside the verified development fixture in $environmentType / $installContext',
+  async ({ environmentType, installContext, reason }) => {
+    const expected = { state: 'incomplete', reasons: [reason] }
+    runtime.environmentType = environmentType
+    requestJira.mockClear()
+    vi.mocked(kvs.get).mockClear()
+    vi.mocked(kvs.set).mockClear()
+    try {
+      const forged = { installContext: siteBInstall, accountId: 'fixture-caller', environmentType: 'DEVELOPMENT' }
+      expect(await callSiteBPreview('review', { ...siteBSelection, ...forged }, installContext)).toEqual(expected)
+      expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: '0'.repeat(64), ...forged }, installContext)).toEqual(expected)
+      expect(await callSiteBPreview('open', { id: 'preview-1', ...forged }, installContext)).toEqual(expected)
+      expect(requestJira).not.toHaveBeenCalled()
+      expect(kvs.get).not.toHaveBeenCalled()
+      expect(kvs.set).not.toHaveBeenCalled()
+    } finally {
+      runtime.environmentType = 'DEVELOPMENT'
+    }
+  },
+)
+
+it('refuses a fixture preview for any other destination or an empty trusted account before calling Jira', async () => {
+  requestJira.mockClear()
+  const selection = { ...siteBSelection, destinationSprintId: '5207' }
+  expect(await callSiteBPreview('review', selection)).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+  expect(await callSiteBPreview('lock', { selection, reviewedHash: '0'.repeat(64) })).toEqual({
+    state: 'incomplete', reasons: ['destination-unverified'],
+  })
+  expect(await callSiteBPreview('review', { ...siteBSelection, owner: 'fixture-caller' }, siteBInstall, null)).toEqual({
+    state: 'unavailable', reason: 'access',
+  })
+  expect(requestJira).not.toHaveBeenCalled()
+})
+
+it('uses the exact live fixture proof to review, lock and reopen under the trusted owner in development', async () => {
+  siteBFixture()
+  vi.mocked(kvs.set).mockClear()
+  const reviewed = await callSiteBPreview('review') as { reviewedHash: string }
+  expect(reviewed).toMatchObject({
+    state: 'ready',
+    reviewedHash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    prediction: { changedIds: ['74013'], unresolvedIds: [] },
+  })
+  const locked = await callSiteBPreview('lock', {
+    selection: siteBSelection, reviewedHash: reviewed.reviewedHash, owner: 'forged-owner',
+  }) as { id: string }
+  expect(locked).toEqual({
+    state: 'locked', id: expect.stringMatching(/^[0-9a-f-]{36}$/), savedAt: expect.any(String),
+  })
+  expect(kvs.set).toHaveBeenCalledTimes(1)
+  const [savedKey, snapshot, options] = vi.mocked(kvs.set).mock.calls[0]
+  expect(snapshot).toMatchObject({ owner: 'fixture-caller', id: locked.id })
+  expect(options).toEqual({ keyPolicy: 'FAIL_IF_EXISTS' })
+  vi.mocked(kvs.get).mockImplementation(async key => key === savedKey ? snapshot as never : undefined)
+  try {
+    const opened = await callSiteBPreview('open', { id: locked.id })
+    expect(opened).toMatchObject({
+      state: 'fresh', id: locked.id, selection: siteBSelection, prediction: { changedIds: ['74013'] },
+    })
+    expect(JSON.stringify(opened)).not.toMatch(/"capture"|"owner"|"inputHash"|"memberIds"/)
+    expect(await callSiteBPreview('open', { id: locked.id, owner: 'fixture-caller' }, siteBInstall, 'other-caller')).toEqual({
+      state: 'unavailable', reason: 'access',
+    })
+
+    const savedSnapshot = snapshot as Snapshot
+    const otherCapture = {
+      ...savedSnapshot.capture, selection: { ...siteBSelection, destinationSprintId: '5207' },
+    }
+    vi.mocked(kvs.get).mockResolvedValueOnce({
+      ...savedSnapshot, capture: otherCapture, inputHash: fingerprint(otherCapture),
+    })
+    requestJira.mockClear()
+    expect(await callSiteBPreview('open', { id: locked.id })).toEqual({ state: 'unavailable', reason: 'access' })
+    expect(requestJira).not.toHaveBeenCalled()
+
+    siteBFixture({ '/rest/api/3/search/jql': {
+      body: { issues: [{ id: '74011', key: 'SXB-1' }, { id: '74018', key: 'SXB-3' }], isLast: true },
+    } })
+    expect(await callSiteBPreview('open', { id: locked.id })).toEqual({ state: 'unavailable', reason: 'access' })
+
+    siteBFixture({}, siteBSelection, { doneKeys: ['SXB-1', 'SXB-3'] })
+    expect(await callSiteBPreview('open', { id: locked.id })).toEqual({
+      state: 'incomplete', reasons: ['destination-unverified'],
+    })
+    expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: reviewed.reviewedHash })).toEqual({
+      state: 'incomplete', reasons: ['destination-unverified'],
+    })
+    expect(kvs.set).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.mocked(kvs.get).mockReset()
+  }
+})
+
+it('withholds a development preview when current board membership differs from the verified fixture', async () => {
+  siteBFixture({ [mobileIssuesPath]: { body: { isLast: true, issues: [{
+    id: 74011, key: 'SXB-1', fields: {
+      sprint: { id: 5208, state: 'active' }, issuetype: { id: '90', subtask: false }, project: { id: '10202' },
+      status: { id: '10', name: 'To Do' }, subtasks: [],
+    },
+  }] } } })
+  expect(await callSiteBPreview('review')).toEqual({ state: 'incomplete', reasons: ['fixture-membership-mismatch'] })
+})
+
+it('keeps the regular resolver fail-closed for Site B even in a development environment', async () => {
+  const body = [{ ...siteBProject, style: 'CLASSIC' }]
+  siteBFixture({ [mobilePath + '/project/full']: { body }, '/rest/agile/1.0/board/180/project/full': { body } })
+  expect(await handler({ context: {}, call: { functionKey: 'review', payload: siteBSelection } }, {
+    installContext: siteBInstall, principal: { accountId: 'fixture-caller' },
+  })).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
 })

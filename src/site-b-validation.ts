@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { getAppContext } from '@forge/api'
 import { makeResolver, type Request } from '@forge/resolver'
+import { makePreviewHandlers } from './index'
 import { capturePreview, type ProjectScopeDiagnostic, type TrustedEvidence } from './jira/capture'
 import { jiraGetAsCaller } from './jira/transport'
-import type { Capture, Selection } from './preview/types'
+import type { Capture, Incomplete, Selection } from './preview/types'
+import { readSelection } from './previews/snapshots'
 
 type ReadEvidence = { path: string; status: number; outcome: string }
 
@@ -80,9 +83,57 @@ function matchesFixtureStatuses({ boards: [board], issues }: Capture): boolean {
   })
 }
 
+const fixtureSelection: Selection = {
+  activeSprintId: fixtureActiveSprintId,
+  boardIds: [mobileBoardId, broadBoardId],
+  destinationSprintId: fixtureDestinationSprintId,
+}
+
+function matchesFixtureSelection(selection: Selection | undefined): boolean {
+  return selection?.activeSprintId === fixtureActiveSprintId &&
+    selection.destinationSprintId === fixtureDestinationSprintId && matchesFixtureBoards(selection.boardIds)
+}
+
+function validateFixtureCapture(capture: Capture): Incomplete | undefined {
+  if (!matchesFixtureSelection(capture.selection)) return { state: 'incomplete', reasons: ['destination-unverified'] }
+  if (!hasFixtureMembership(capture)) return { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }
+  if (!matchesFixtureStatuses(capture)) return { state: 'incomplete', reasons: ['destination-unverified'] }
+}
+
+function isDevelopment(): boolean {
+  return getAppContext().environmentType?.toUpperCase() === 'DEVELOPMENT'
+}
+
+function forSiteB<Result>(
+  handler: (request: Request<unknown>) => Result,
+  select?: (payload: unknown) => unknown,
+) {
+  return (request: Request<unknown>): Incomplete | Result => {
+    if (!isDevelopment()) return { state: 'incomplete', reasons: ['development-only'] }
+    if (request.context.installContext !== fixtureInstallContext) {
+      return { state: 'incomplete', reasons: ['site-unverified'] }
+    }
+    if (select && !matchesFixtureSelection(readSelection(select(request.payload)))) {
+      return { state: 'incomplete', reasons: ['destination-unverified'] }
+    }
+    return handler(request)
+  }
+}
+
+const preview = makePreviewHandlers({
+  get: jiraGetAsCaller(),
+  now: () => new Date().toISOString(),
+  newId: randomUUID,
+  evidence: fixtureEvidence(fixtureInstallContext, fixtureSelection),
+  validateCapture: validateFixtureCapture,
+})
+
 export const handler = makeResolver({
+  review: forSiteB(preview.review, payload => payload),
+  lock: forSiteB(preview.lock, payload => (payload as { selection?: unknown } | null)?.selection),
+  open: forSiteB(preview.open),
   runCapture: async ({ payload, context }: Request<Selection>) => {
-    if (getAppContext().environmentType?.toUpperCase() !== 'DEVELOPMENT') {
+    if (!isDevelopment()) {
       return { summary: { state: 'incomplete', reasons: ['development-only'] }, routes: [], diagnostics: [] }
     }
 
@@ -110,12 +161,8 @@ export const handler = makeResolver({
     const evidenceReport = { routes, diagnostics: [...diagnostics.values()] }
     if (result.state !== 'ready') return { summary: result, ...evidenceReport }
     const { capture } = result
-    if (!hasFixtureMembership(capture)) {
-      return { summary: { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, ...evidenceReport }
-    }
-    if (!matchesFixtureStatuses(capture)) {
-      return { summary: { state: 'incomplete', reasons: ['destination-unverified'] }, ...evidenceReport }
-    }
+    const invalidCapture = validateFixtureCapture(capture)
+    if (invalidCapture) return { summary: invalidCapture, ...evidenceReport }
     return {
       summary: {
         state: result.state,
