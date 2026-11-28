@@ -579,6 +579,7 @@ it.each([
     vi.mocked(kvs.set).mockClear()
     try {
       const forged = { installContext: siteBInstall, accountId: 'fixture-caller', environmentType: 'DEVELOPMENT' }
+      expect(await callSiteBPreview('listChoices', forged, installContext)).toEqual(expected)
       expect(await callSiteBPreview('review', { ...siteBSelection, ...forged }, installContext)).toEqual(expected)
       expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: '0'.repeat(64), ...forged }, installContext)).toEqual(expected)
       expect(await callSiteBPreview('open', { id: 'preview-1', ...forged }, installContext)).toEqual(expected)
@@ -590,6 +591,42 @@ it.each([
     }
   },
 )
+
+it('serves scoped Site B choices in both board orders with direct reads for absent listed sprint origins', async () => {
+  const boards = [{ id: '181', label: 'Fixture board 181' }, { id: '180', label: 'Fixture board 180' }]
+  const list = { startAt: 0, isLast: true, values: [
+    { id: 5208, name: 'Shared active', state: 'active' },
+    { id: 5209, name: 'Shared future', state: 'future' },
+    { id: 5210, name: 'Other future', state: 'future' },
+  ] }
+  siteBFixture({
+    '/rest/agile/1.0/board': { body: { startAt: 0, isLast: true, values: [
+      ...boards.map(({ id, label }) => ({ id, name: label, type: 'scrum' })),
+      { id: 182, name: 'Other scrum board', type: 'scrum' },
+    ] } },
+    [mobilePath + '/sprint']: { body: list },
+    '/rest/agile/1.0/board/180/sprint': { body: list },
+  })
+  const activeSprints = [{ id: '5208', label: 'Shared active' }]
+  expect(await callSiteBPreview('listChoices', {})).toEqual({
+    state: 'ready', boards, activeSprints: [], futureSprints: [],
+  })
+  expect(await callSiteBPreview('listChoices', { boardIds: ['180', '181'] })).toEqual({
+    state: 'ready', boards, activeSprints, futureSprints: [],
+  })
+  for (const boardIds of [['180', '181'], ['181', '180']]) {
+    expect(await callSiteBPreview('listChoices', { boardIds, activeSprintId: '5208' })).toEqual({
+      state: 'ready', boards, activeSprints, futureSprints: [{ id: '5209', label: 'Shared future' }],
+    })
+  }
+
+  requestJira.mockClear()
+  expect(await callSiteBPreview('listChoices', { boardIds: ['181', '180'], activeSprintId: '5210' }))
+    .toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+  expect(await callSiteBPreview('listChoices', { boardIds: ['181', '180'], activeSprintId: '5208' }, siteBInstall, null))
+    .toEqual({ state: 'unavailable', reason: 'access' })
+  expect(requestJira).not.toHaveBeenCalled()
+})
 
 it('refuses a fixture preview for any other destination or an empty trusted account before calling Jira', async () => {
   requestJira.mockClear()

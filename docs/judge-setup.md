@@ -24,3 +24,9 @@ The production observations below describe the Task 1 build. For the Task 4 snap
 | First site alias, CLI installation and health result | Site A installation confirmed and up to date. Anmol reported “Sprint Exit is available.” in KAN. |
 | External sharing enabled and Jira installation link generated | Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, support profile and privacy policy supplied, and the Task 1 health build declared no personal data storage. The signed installation URL is in the Task 1 handoff. |
 | Second site alias, link installation and licensed-user health result | Anmol confirmed a fresh install on one-atlas-qaax.atlassian.net. Connected Apps showed Sprint Exit 2.1.0. The Jira project page displayed “Sprint Exit is available.” [Site B health page](https://one-atlas-qaax.atlassian.net/jira/software/projects/MSD/apps/80a9d419-2481-4ebc-9fe9-026e901adb5d/aef16da4-6f21-4650-a7d5-6bf62279f1b0) |
+
+## Site B comparison exercise
+
+Open **Task 5 Comparison Dev** as the licensed non-admin caller on Site B. For the verified baseline fixture, choose Mobile (181), All Engineering (180), SXB Shared Active (5208), and SXB Shared Next (5209). Review the inputs. Compare the observed Jira status and the expected outcome and membership on both closing paths. Lock the ready preview and record its ID and timestamp, then reopen it by ID.
+
+Use the [Site B fixture and visibility-loss evidence](task-2-site-b.md) for setup. Record the comparison checks and independent native close observations in the [native results log](native-results.md). The development resolver uses the previously verified exact SXB fixture, so a different or edited fixture may need fresh destination evidence before it can return Ready. Close a sprint only in Jira.

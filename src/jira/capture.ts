@@ -12,7 +12,7 @@ type BoardScope = Choice & { projectIds: readonly Id[] }
 type ColumnMapping = { columns: readonly (readonly Id[])[]; columnNames: readonly (string | null)[] }
 type ConfiguredBoard = BoardScope & ColumnMapping & { filterId: Id; jql: string }
 type ReadIssue = Omit<Issue, 'kind'> & { projectId: Id; typeId: Id | undefined; subtask: boolean }
-type ChoiceInput = { boardIds?: Selection['boardIds']; activeSprintId?: Id }
+export type ChoiceInput = { boardIds?: Selection['boardIds']; activeSprintId?: Id }
 
 type Proof<T> = (input: T) => boolean | Promise<boolean>
 type ProjectShapeReason = 'board-project-style-missing' | 'board-project-style-unrecognized' | 'board-project-type-unrecognized'
@@ -259,17 +259,19 @@ async function readBoard(read: Read, boardId: Id, evidence?: TrustedEvidence): P
   return { ...scope, filterId, ...mapping, jql: filterRow.jql }
 }
 
-async function discoverBoards(read: Read): Promise<Choice[]> {
+async function discoverBoards(read: Read, evidence: TrustedEvidence, allowedIds?: Pair<Id>): Promise<Choice[]> {
   const rows = await readOffsetPages(read, agile + '/board', { type: 'scrum' })
   const candidates = rows.flatMap((value) => {
-    const type = record(value)?.type
+    const row = record(value)
+    if (allowedIds && !allowedIds.some((id) => id === readId(row?.id))) return []
+    const type = row?.type
     if (typeof type !== 'string') incomplete('response-invalid')
     return type === 'scrum' ? [readChoice(value)] : []
   })
   const boards: Choice[] = []
   for (const candidate of uniqueById(candidates).values()) {
     try {
-      await boardScope(read, candidate)
+      await boardScope(read, candidate, evidence)
     } catch (error) {
       const result = failure(error)
       if (result.state === 'incomplete' && result.reasons[0].startsWith('board-project')) continue
@@ -292,7 +294,10 @@ function readListedSprint(value: unknown): ListedSprint {
 }
 
 function readSprint(value: unknown): Sprint {
-  const sprint = readListedSprint(value)
+  return requireSprintOrigin(readListedSprint(value))
+}
+
+function requireSprintOrigin(sprint: ListedSprint): Sprint {
   if (sprint.originBoardId === undefined) incomplete('response-invalid')
   return { ...sprint, originBoardId: sprint.originBoardId }
 }
@@ -333,32 +338,49 @@ function asChoice({ id, label }: Choice): Choice {
   return { id, label }
 }
 
-export async function listChoices(get: JiraGet, input: ChoiceInput, evidence: TrustedEvidence = {}): Promise<ChoiceResult> {
+export async function listChoices(
+  get: JiraGet, input: unknown, evidence: TrustedEvidence = {}, scope?: Selection,
+): Promise<ChoiceResult> {
   try {
     const query = record(input)
     if (!query) incomplete('invalid-selection')
     const { boardIds, activeSprintId } = query
     if ((boardIds !== undefined && !isBoardPair(boardIds)) ||
         (activeSprintId !== undefined && (!boardIds || !isId(activeSprintId)))) incomplete('invalid-selection')
+    if (scope && ((boardIds && !boardIds.every((id) => scope.boardIds.includes(id))) ||
+        (activeSprintId && activeSprintId !== scope.activeSprintId))) incomplete('destination-unverified')
 
     const { read, proves } = boundedReader(get)
-    const boards = await discoverBoards(read)
+    const boards = await discoverBoards(read, evidence, scope?.boardIds)
     const activeSprints: Choice[] = []
     const futureSprints: Choice[] = []
     if (!boardIds) return { state: 'ready', boards, activeSprints, futureSprints }
 
     const [first, second] = boardIds
     const [firstBoard, secondBoard, sprints] = await Promise.all([
-      readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds, readSprint),
+      readBoard(read, first, evidence), readBoard(read, second, evidence),
+      sharedSprints(read, boardIds, scope ? readListedSprint : readSprint),
     ])
     if (!boardIds.every((id) => boards.some((board) => board.id === id))) incomplete('board-scope-unverified')
-    activeSprints.push(...[...sprints.values()].filter((sprint) => sprint.state === 'active').map(asChoice))
+    activeSprints.push(...[...sprints.values()]
+      .filter((sprint) => sprint.state === 'active' && (!scope || sprint.id === scope.activeSprintId)).map(asChoice))
     if (!activeSprintId) return { state: 'ready', boards, activeSprints, futureSprints }
 
-    const activeSprint = sprints.get(activeSprintId)
-    if (activeSprint?.state !== 'active') incomplete('active-sprint-unverified')
-    for (const destinationSprint of sprints.values()) {
-      if (destinationSprint.state === 'future' && await proves(evidence.destinationEligible, {
+    // The scoped fixture listing may omit origins. Confirm its selected sprints directly before using the proof.
+    async function verifySprint(listing: ListedSprint): Promise<Sprint> {
+      if (!scope) return requireSprintOrigin(listing)
+      const current = await sprintById(read, listing.id)
+      if (!compatibleListedSprints(current, listing)) stale()
+      return current
+    }
+
+    const listedActive = sprints.get(activeSprintId)
+    if (listedActive?.state !== 'active') incomplete('active-sprint-unverified')
+    const activeSprint = await verifySprint(listedActive)
+    for (const listing of sprints.values()) {
+      if (listing.state !== 'future' || (scope && listing.id !== scope.destinationSprintId)) continue
+      const destinationSprint = await verifySprint(listing)
+      if (await proves(evidence.destinationEligible, {
         activeSprint, destinationSprint, boards: [firstBoard, secondBoard],
       })) {
         futureSprints.push(asChoice(destinationSprint))

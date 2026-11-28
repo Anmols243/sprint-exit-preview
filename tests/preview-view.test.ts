@@ -1,0 +1,227 @@
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
+import { expect, test, vi } from 'vitest'
+import { invoke } from '@forge/bridge'
+import { App } from '../src/frontend/index'
+import { toPreviewView } from '../src/frontend/preview-view'
+import type { LockReply, OpenReply, ReviewReply } from '../src/index'
+import type { ChoiceInput } from '../src/jira/capture'
+import { predict } from '../src/preview/predict'
+import type { Capture, ChoiceResult } from '../src/preview/types'
+import { fixtureCapture } from './fixtures/shared-sprint'
+
+vi.mock('@forge/bridge', () => {
+  const invoke = vi.fn()
+  return { invoke, makeInvoke: () => invoke }
+})
+vi.mock('@forge/react', () => ({
+  default: { render: vi.fn() },
+  Button: 'Button', DynamicTable: 'DynamicTable', Heading: 'Heading', Inline: 'Inline',
+  Label: 'Label', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
+  Strong: 'Strong', Text: 'Text', Textfield: 'Textfield',
+}))
+
+const demoReply = {
+  state: 'ready',
+  selection: fixtureCapture.selection,
+  boardLabels: ['Mobile', 'All Engineering'],
+  prediction: predict(fixtureCapture),
+  reviewedHash: 'a'.repeat(64),
+} satisfies ReviewReply
+
+const [mobile, broad] = fixtureCapture.boards
+const zeroCapture: Capture = { ...fixtureCapture, boards: [{ ...mobile, memberIds: broad.memberIds }, broad] }
+const zeroReply = {
+  ...demoReply,
+  prediction: predict(zeroCapture),
+}
+
+test('shows changed issues first and exposes all three visible rows', () => {
+  const view = toPreviewView(demoReply)
+  expect(view.changedRows.map(row => row.issue.id)).toEqual(['10002'])
+  expect(view.allRows.map(row => row.issue.id)).toEqual(['10001', '10002', '10003'])
+  expect(view.canLock).toBe(true)
+})
+test('keeps a successful zero distinct from blocked captures', () => {
+  expect(toPreviewView(zeroReply)).toMatchObject({ state: 'ready', changedRows: [], canLock: true })
+  expect(toPreviewView({ state: 'unavailable', reason: 'access' })).toEqual({
+    state: 'unavailable', changedRows: [], allRows: [], canLock: false,
+  })
+})
+
+test('exposes validated unresolved rows without permitting a lock', () => {
+  const issues = fixtureCapture.issues.map(issue => issue.id === '10003'
+    ? { ...issue, hasRelevantSubtasks: true } : issue)
+  const view = toPreviewView({
+    state: 'incomplete', reasons: ['unresolved-issues'], partial: predict({ ...fixtureCapture, issues }),
+  })
+
+  expect(view.state).toBe('incomplete')
+  expect(view.changedRows.map(row => row.issue.id)).toEqual(['10002'])
+  expect(view.allRows[2].decisions.map(decision => decision.outcome)).toEqual(['unresolved', 'unresolved'])
+  expect(view.canLock).toBe(false)
+})
+
+const boardChoices = [{ id: '21', label: 'Mobile' }, { id: '22', label: 'All Engineering' }]
+
+function phasedChoices(input?: ChoiceInput): ChoiceResult {
+  return {
+    state: 'ready', boards: boardChoices,
+    activeSprints: input?.boardIds ? [{ id: '107', label: 'Shared Sprint' }] : [],
+    futureSprints: input?.activeSprintId ? [{ id: '108', label: 'Next Sprint' }] : [],
+  }
+}
+
+async function mountPage() {
+  let page: ReturnType<typeof create>
+  await act(async () => { page = create(createElement(App)) })
+  const select = (name: string) => page.root.findAllByType('Select').find(control => control.props.name === name)
+  const change = async (name: string, value: string | null) => {
+    await act(async () => {
+      const control = select(name)
+      const option = value === null ? null : control.props.options.find(option => option.value === value)
+      if (value !== null) expect(option).toBeDefined()
+      control.props.onChange(option)
+    })
+  }
+  const button = (label: string) => page.root.findAllByType('Button').find(control => control.props.children === label)
+  const click = async (label: string) => {
+    await act(async () => {
+      expect(button(label).props.isDisabled).toBe(false)
+      button(label).props.onClick()
+    })
+  }
+  const editId = async (value: string) => {
+    await act(async () => { page.root.findByType('Textfield').props.onChange({ target: { value } }) })
+  }
+  const tables = () => page.root.findAllByType('DynamicTable')
+  return { page, select, change, button, click, editId, tables }
+}
+
+test('discards pending choices, reviews, locks, and opens after leaving and returning to their input', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  const obsoleteChoices = Promise.withResolvers<ChoiceResult>()
+  const review = Promise.withResolvers<ReviewReply>()
+  const lock = Promise.withResolvers<LockReply>()
+  const open = Promise.withResolvers<OpenReply>()
+  let activeChoiceRequests = 0
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices' && payload?.boardIds && !payload.activeSprintId && activeChoiceRequests++ === 0) {
+      return obsoleteChoices.promise
+    }
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'review') return review.promise
+    if (method === 'lock') return lock.promise
+    if (method === 'open') return open.promise
+    throw new Error('Unexpected invocation: ' + method)
+  })
+  const { page, select, change, button, click, editId, tables } = await mountPage()
+
+  try {
+    await change('first-board', '21')
+    await change('second-board', '22')
+    await change('second-board', null)
+    await change('second-board', '22')
+    await act(async () => { obsoleteChoices.resolve({
+      state: 'ready', boards: boardChoices, activeSprints: [{ id: '110', label: 'Obsolete sprint' }], futureSprints: [],
+    }) })
+    expect(select('active-sprint').props.options.map(option => option.value)).toEqual(['107'])
+    await change('active-sprint', '107')
+    await change('destination-sprint', '108')
+
+    await click('Review comparison')
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+    await change('destination-sprint', null)
+    await change('destination-sprint', '108')
+    await act(async () => { review.resolve(demoReply) })
+    expect(tables()).toHaveLength(0)
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+
+    await click('Review comparison')
+    expect(tables().map(table => table.props.rows.map(row => row.key))).toEqual([['10002'], ['10001', '10002', '10003']])
+    await click('Lock preview')
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+    await change('destination-sprint', null)
+    await change('destination-sprint', '108')
+    await act(async () => { lock.resolve({ state: 'locked', id: 'old-lock', savedAt: '2026-11-27T13:00:00Z' }) })
+    expect(JSON.stringify(page.toJSON())).not.toContain('old-lock')
+    expect(tables()).toHaveLength(0)
+
+    await editId('saved-preview')
+    await click('Open saved preview')
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+    await editId('other-preview')
+    await editId('saved-preview')
+    await act(async () => { open.resolve({
+      state: 'closed', id: 'saved-preview', savedAt: '2026-11-27T13:00:00Z',
+      selection: demoReply.selection, boardLabels: demoReply.boardLabels, prediction: demoReply.prediction,
+    }) })
+    expect(tables()).toHaveLength(0)
+    await click('Open saved preview')
+    expect(tables()).toHaveLength(2)
+    expect(page.root.findByType('SectionMessage').props.title).toBe('Verification status')
+  } finally {
+    await act(async () => { page?.unmount() })
+    mockedInvoke.mockReset()
+  }
+})
+
+test('shows zero differences after locking and reopening only complete predictions', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  const id = 'zero-preview'
+  const savedAt = '2026-11-27T13:00:00Z'
+  const saved = { id, savedAt, selection: zeroReply.selection, boardLabels: zeroReply.boardLabels, prediction: zeroReply.prediction }
+  const openReplies: OpenReply[] = [
+    { state: 'fresh', ...saved }, { state: 'closed', ...saved }, { state: 'unavailable', reason: 'access' },
+  ]
+  const reviewed: ReviewReply[] = [zeroReply, {
+    state: 'incomplete', reasons: ['unresolved-issues'], partial: predict({
+      ...zeroCapture,
+      issues: zeroCapture.issues.map(issue => issue.id === '10001' ? { ...issue, hasRelevantSubtasks: true } : issue),
+    }),
+  }]
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'review') return Promise.resolve(reviewed.shift())
+    if (method === 'lock') return Promise.resolve({ state: 'locked', id, savedAt } satisfies LockReply)
+    if (method === 'open') return Promise.resolve(openReplies.shift())
+    throw new Error('Unexpected invocation: ' + method)
+  })
+  const { page, change, button, click, editId, tables } = await mountPage()
+  const zeroIsVisible = () => page.root.findAllByType('Text')
+    .some(text => text.props.children === 'No visible issue changes destination.')
+  const message = () => page.root.findByType('SectionMessage').props.title
+
+  try {
+    await change('first-board', '21')
+    await change('second-board', '22')
+    await change('active-sprint', '107')
+    await change('destination-sprint', '108')
+    await click('Review comparison')
+    expect(zeroIsVisible()).toBe(true)
+    await click('Lock preview')
+    expect(message()).toBe('Preview locked')
+    expect(zeroIsVisible()).toBe(true)
+
+    await editId(id)
+    for (const title of ['Saved preview is current', 'Verification status']) {
+      await click('Open saved preview')
+      expect(message()).toBe(title)
+      expect(zeroIsVisible()).toBe(true)
+      expect(tables()).toHaveLength(1)
+    }
+    await click('Open saved preview')
+    expect(message()).toBe('Unavailable')
+    expect(zeroIsVisible()).toBe(false)
+    expect(tables()).toHaveLength(0)
+
+    await click('Review comparison')
+    expect(message()).toBe('Incomplete')
+    expect(tables()[0].props.caption).toBe('All validated rows')
+    expect(zeroIsVisible()).toBe(false)
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+  } finally {
+    await act(async () => { page?.unmount() })
+    mockedInvoke.mockReset()
+  }
+})

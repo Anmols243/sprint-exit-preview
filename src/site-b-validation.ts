@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { getAppContext } from '@forge/api'
 import { makeResolver, type Request } from '@forge/resolver'
-import { makePreviewHandlers } from './index'
-import { capturePreview, type ProjectScopeDiagnostic, type TrustedEvidence } from './jira/capture'
+import { isAccountId, makePreviewHandlers } from './index'
+import { capturePreview, listChoices, type ProjectScopeDiagnostic, type TrustedEvidence } from './jira/capture'
 import { jiraGetAsCaller } from './jira/transport'
 import type { Capture, Incomplete, Selection } from './preview/types'
 import { readSelection } from './previews/snapshots'
@@ -120,15 +120,20 @@ function forSiteB<Result>(
   }
 }
 
+const get = jiraGetAsCaller()
+const evidence = fixtureEvidence(fixtureInstallContext, fixtureSelection)
 const preview = makePreviewHandlers({
-  get: jiraGetAsCaller(),
+  get,
   now: () => new Date().toISOString(),
   newId: randomUUID,
-  evidence: fixtureEvidence(fixtureInstallContext, fixtureSelection),
+  evidence,
   validateCapture: validateFixtureCapture,
 })
 
 export const handler = makeResolver({
+  listChoices: forSiteB(({ payload, context }) => isAccountId(context.accountId)
+    ? listChoices(get, payload ?? {}, evidence, fixtureSelection)
+    : { state: 'unavailable', reason: 'access' } as const),
   review: forSiteB(preview.review, payload => payload),
   lock: forSiteB(preview.lock, payload => (payload as { selection?: unknown } | null)?.selection),
   open: forSiteB(preview.open),

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { kvs } from '@forge/kvs'
 import { makeResolver, type Request } from '@forge/resolver'
-import { listChoices } from './jira/capture'
+import { listChoices, type ChoiceInput } from './jira/capture'
 import { jiraGetAsCaller } from './jira/transport'
-import type { Decision, Prediction } from './preview/types'
-import { fingerprint, makeSnapshotService, readSelection, review, type Snapshot, type SnapshotDeps, type SnapshotRepo } from './previews/snapshots'
+import type { ChoiceResult, Decision, Incomplete, Prediction, Selection, Stale, Unavailable } from './preview/types'
+import { fingerprint, makeSnapshotService, readSelection, review, type Snapshot, type SnapshotDeps, type SnapshotRepo, type SnapshotService } from './previews/snapshots'
 
 const access = { state: 'unavailable', reason: 'access' } as const
 const invalidRequest = { state: 'incomplete', reasons: ['invalid-request'] } as const
@@ -19,7 +19,7 @@ function payloadFields(payload: unknown): Record<string, unknown> {
     : {}
 }
 
-function isAccountId(value: unknown): value is string {
+export function isAccountId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9:_-]{1,128}$/.test(value)
 }
 
@@ -51,10 +51,35 @@ function renderPrediction(prediction: Prediction): Prediction {
 
 type PreviewHandlerDeps = Omit<SnapshotDeps, 'repo'> & { repo?: SnapshotRepo }
 
+export type ReviewReply = {
+  state: 'ready'
+  selection: Selection
+  boardLabels: readonly [string, string]
+  prediction: Prediction
+  reviewedHash: string
+} | (Incomplete & { partial?: Prediction }) | Unavailable | Stale
+
+export type LockReply = Awaited<ReturnType<SnapshotService['lock']>>
+export type OpenReply = {
+  state: 'fresh' | 'closed'
+  id: string
+  savedAt: string
+  selection: Selection
+  boardLabels: readonly [string, string]
+  prediction: Prediction
+} | Incomplete | Unavailable | Stale
+
+export type PreviewResolver = {
+  listChoices: (input: ChoiceInput) => ChoiceResult
+  review: (input: Selection) => ReviewReply
+  lock: (input: { selection: Selection; reviewedHash: string }) => LockReply
+  open: (input: { id: string }) => OpenReply
+}
+
 export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: PreviewHandlerDeps) {
   const snapshots = makeSnapshotService({ ...deps, repo })
   return {
-    review: async ({ payload, context }: Request<unknown>) => {
+    review: async ({ payload, context }: Request<unknown>): Promise<ReviewReply> => {
       if (!isAccountId(context.accountId)) return access
       const selection = readSelection(payload)
       if (!selection) return invalidRequest
@@ -83,12 +108,12 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: Previ
       return snapshots.lock(context.accountId, selection, reviewedHash)
     },
 
-    open: async ({ payload, context }: Request<unknown>) => {
+    open: async ({ payload, context }: Request<unknown>): Promise<OpenReply> => {
       if (!isAccountId(context.accountId)) return access
       const { id } = payloadFields(payload)
       if (!isPreviewId(id)) return invalidRequest
       const result = await snapshots.open(context.accountId, id)
-      if (result.state !== 'fresh' && result.state !== 'closed') return result
+      if (!('snapshot' in result)) return result
 
       const { capture, prediction, savedAt } = result.snapshot
       const [first, second] = capture.boards
@@ -103,8 +128,7 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: Previ
 export function makeHandler(deps: PreviewHandlerDeps) {
   return makeResolver({
     health: (): { available: true } => ({ available: true }),
-    listChoices: ({ payload }: { payload?: Parameters<typeof listChoices>[1] }) =>
-      listChoices(deps.get, payload ?? {}),
+    listChoices: ({ payload }: Request<unknown>) => listChoices(deps.get, payload ?? {}),
     ...makePreviewHandlers(deps),
   })
 }
