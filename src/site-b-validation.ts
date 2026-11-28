@@ -34,6 +34,9 @@ function matchesFixtureFilter(jql: string, isMobile: boolean): boolean {
 }
 
 const expectedColumnNames = ['to do', 'in progress', 'done']
+const fixtureStatusByIssueKey = new Map([
+  ['SXB-1', 'to do'], ['SXB-2', 'to do'], ['SXB-3', 'done'],
+])
 
 function fixtureEvidence(installContext: unknown, selection: Selection): TrustedEvidence {
   if (installContext !== fixtureInstallContext || selection?.activeSprintId !== fixtureActiveSprintId ||
@@ -59,7 +62,7 @@ function fixtureEvidence(installContext: unknown, selection: Selection): Trusted
 
 function hasFixtureMembership(capture: Capture): boolean {
   const keyById = new Map(capture.issues.map(({ id, key }) => [id, key]))
-  const broadKeys = ['SXB-1', 'SXB-2', 'SXB-3']
+  const broadKeys = [...fixtureStatusByIssueKey.keys()]
   const mobileKeys = ['SXB-1', 'SXB-3']
   const matches = (ids: readonly string[], expected: readonly string[]) => {
     const keys = new Set(ids.map((id) => keyById.get(id)))
@@ -69,9 +72,12 @@ function hasFixtureMembership(capture: Capture): boolean {
     capture.boards.every(({ id, memberIds }) => matches(memberIds, id === mobileBoardId ? mobileKeys : broadKeys))
 }
 
-function matchesObservedStatuses({ boards: [board], issues }: Capture): boolean {
+function matchesFixtureStatuses({ boards: [board], issues }: Capture): boolean {
   const columnByStatus = new Map(board.columns.map(([id], index) => [id, expectedColumnNames[index]]))
-  return issues.every(({ statusId, statusName }) => columnByStatus.get(statusId) === statusName.trim().toLowerCase())
+  return issues.every(({ key, statusId, statusName }) => {
+    const observed = statusName.trim().toLowerCase()
+    return observed === fixtureStatusByIssueKey.get(key) && observed === columnByStatus.get(statusId)
+  })
 }
 
 export const handler = makeResolver({
@@ -107,7 +113,7 @@ export const handler = makeResolver({
     if (!hasFixtureMembership(capture)) {
       return { summary: { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, ...evidenceReport }
     }
-    if (!matchesObservedStatuses(capture)) {
+    if (!matchesFixtureStatuses(capture)) {
       return { summary: { state: 'incomplete', reasons: ['destination-unverified'] }, ...evidenceReport }
     }
     return {

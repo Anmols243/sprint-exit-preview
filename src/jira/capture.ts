@@ -281,7 +281,7 @@ async function discoverBoards(read: Read): Promise<Choice[]> {
   return boards
 }
 
-function readSprint(value: unknown): ListedSprint {
+function readListedSprint(value: unknown): ListedSprint {
   const choice = readChoice(value)
   const row = record(value)
   const state = row?.state
@@ -289,6 +289,12 @@ function readSprint(value: unknown): ListedSprint {
   if ((row?.originBoardId !== undefined && !originBoardId) ||
       (state !== 'active' && state !== 'future' && state !== 'closed')) incomplete('response-invalid')
   return { ...choice, state, originBoardId }
+}
+
+function readSprint(value: unknown): Sprint {
+  const sprint = readListedSprint(value)
+  if (sprint.originBoardId === undefined) incomplete('response-invalid')
+  return { ...sprint, originBoardId: sprint.originBoardId }
 }
 
 function sameSprint(first: Sprint, second: Sprint): boolean {
@@ -302,30 +308,25 @@ function compatibleListedSprints(first: ListedSprint, second: ListedSprint): boo
 
 async function sprintById(read: Read, id: Id): Promise<Sprint> {
   const sprint = readSprint(await read(agile + '/sprint/' + id))
-  if (sprint.id !== id || sprint.originBoardId === undefined) incomplete('response-invalid')
-  return { ...sprint, originBoardId: sprint.originBoardId }
+  if (sprint.id !== id) incomplete('response-invalid')
+  return sprint
 }
 
-async function sharedSprints(read: Read, [first, second]: Pair<Id>): Promise<Map<Id, ListedSprint>> {
+async function sharedSprints<T extends ListedSprint>(
+  read: Read, [first, second]: Pair<Id>, decode: (value: unknown) => T,
+): Promise<Map<Id, T>> {
   const forBoard = async (id: Id) => uniqueById(
-    (await readOffsetPages(read, agile + '/board/' + id + '/sprint', { state: 'active,future' })).map(readSprint),
+    (await readOffsetPages(read, agile + '/board/' + id + '/sprint', { state: 'active,future' })).map(decode),
   )
   const [firstSprints, secondSprints] = await Promise.all([forBoard(first), forBoard(second)])
-  const shared = new Map<Id, ListedSprint>()
+  const shared = new Map<Id, T>()
   for (const sprint of firstSprints.values()) {
     const other = secondSprints.get(sprint.id)
     if (!other) continue
     if (!compatibleListedSprints(sprint, other) || sprint.state === 'closed') stale()
-    shared.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? other.originBoardId })
+    shared.set(sprint.id, sprint.originBoardId === undefined ? other : sprint)
   }
   return shared
-}
-
-async function verifyListedSprint(read: Read, listed: ListedSprint): Promise<Sprint> {
-  if (listed.originBoardId !== undefined) return { ...listed, originBoardId: listed.originBoardId }
-  const direct = await sprintById(read, listed.id)
-  if (!compatibleListedSprints(listed, direct)) stale()
-  return direct
 }
 
 function asChoice({ id, label }: Choice): Choice {
@@ -348,20 +349,16 @@ export async function listChoices(get: JiraGet, input: ChoiceInput, evidence: Tr
 
     const [first, second] = boardIds
     const [firstBoard, secondBoard, sprints] = await Promise.all([
-      readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds),
+      readBoard(read, first), readBoard(read, second), sharedSprints(read, boardIds, readSprint),
     ])
     if (!boardIds.every((id) => boards.some((board) => board.id === id))) incomplete('board-scope-unverified')
     activeSprints.push(...[...sprints.values()].filter((sprint) => sprint.state === 'active').map(asChoice))
     if (!activeSprintId) return { state: 'ready', boards, activeSprints, futureSprints }
 
-    const listedActive = sprints.get(activeSprintId)
-    if (listedActive?.state !== 'active') incomplete('active-sprint-unverified')
-    if (!evidence.destinationEligible) incomplete('destination-unverified')
-    const activeSprint = await verifyListedSprint(read, listedActive)
-    for (const listedDestination of sprints.values()) {
-      if (listedDestination.state !== 'future') continue
-      const destinationSprint = await verifyListedSprint(read, listedDestination)
-      if (await proves(evidence.destinationEligible, {
+    const activeSprint = sprints.get(activeSprintId)
+    if (activeSprint?.state !== 'active') incomplete('active-sprint-unverified')
+    for (const destinationSprint of sprints.values()) {
+      if (destinationSprint.state === 'future' && await proves(evidence.destinationEligible, {
         activeSprint, destinationSprint, boards: [firstBoard, secondBoard],
       })) {
         futureSprints.push(asChoice(destinationSprint))
@@ -482,7 +479,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const { read, proves } = boundedReader(get)
     const [activeSprint, destinationSprint, firstBoard, secondBoard, sprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds),
+      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds, readListedSprint),
     ])
     if (activeSprint.state === 'closed') stale('sprint-closed')
     if (activeSprint.state !== 'active') stale()
@@ -516,7 +513,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
 
     const [finalActive, finalDestination, finalFirst, finalSecond, finalSprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
-      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds),
+      readBoard(read, first, evidence), readBoard(read, second, evidence), sharedSprints(read, boardIds, readListedSprint),
     ])
     if (finalActive.state === 'closed') stale('sprint-closed')
     if (!sameSprint(activeSprint, finalActive) || !sameSprint(destinationSprint, finalDestination) ||

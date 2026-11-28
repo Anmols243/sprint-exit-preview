@@ -80,6 +80,28 @@ it('pages boards and shared sprints and returns only the evidenced destination I
   })
 })
 
+it('requires an origin in each board sprint list before exposing production active choices', async () => {
+  const get = jira()
+  const missingOrigin = '/rest/agile/1.0/board/21/sprint'
+  const callerRead: typeof get = async (path, query) => {
+    if (path === missingOrigin && query?.startAt === '0') {
+      return { status: 200, body: {
+        startAt: 0, isLast: true, values: [{ id: 107, name: 'Shared Sprint', state: 'active' }],
+      } }
+    }
+    return get(path, query)
+  }
+  requestJira.mockImplementation(async ({ value }: { value: string }) => {
+    const url = new URL(value, 'https://jira.invalid')
+    const { status, body } = await callerRead(url.pathname, Object.fromEntries(url.searchParams))
+    return { status, json: async () => body }
+  })
+  const context = {} as Parameters<typeof handler>[0]['context']
+  expect(await handler({ context, call: {
+    functionKey: 'listChoices', payload: { boardIds: selection.boardIds },
+  } })).toEqual({ state: 'incomplete', reasons: ['response-invalid'] })
+})
+
 it('validates untrusted Jira IDs before running requests', async () => {
   const calls: Parameters<typeof jira>[1] = []
   expect(await listChoices(jira('default', calls), { boardIds: ['../21', '22'] })).toEqual({
@@ -254,13 +276,15 @@ const siteBColumns = [
 
 function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
   boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
-}, { issueProject = {}, originBoardId = 180 }: { issueProject?: Record<string, string>; originBoardId?: number } = {}) {
+}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'] }: {
+  issueProject?: Record<string, string>; originBoardId?: number; doneKeys?: readonly string[]
+} = {}) {
   const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId }
   const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId }
-  const issues = [[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']].map(([id, key]) => ({
+  const issues = ([[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']] as const).map(([id, key]) => ({
     id, key, fields: {
       sprint: activeSprint, issuetype: { id: '90', subtask: false }, project: { id: '10202', ...issueProject },
-      status: key === 'SXB-3' ? { id: '30', name: 'Done' } : { id: '10', name: 'To Do' }, subtasks: [],
+      status: doneKeys.includes(key) ? { id: '30', name: 'Done' } : { id: '10', name: 'To Do' }, subtasks: [],
     },
   }))
   const issuePage = (selectedIssues: typeof issues) => ({ issues: selectedIssues, isLast: true })
@@ -383,6 +407,15 @@ it('withholds the destination when both boards swap status IDs while retaining c
     [mobilePath + '/configuration']: { body: config(181, 51) },
     '/rest/agile/1.0/board/180/configuration': { body: config(180, 52) },
   })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
+})
+
+it.each([
+  { doneKeys: ['SXB-1', 'SXB-2', 'SXB-3'], change: 'all issues move to Done' },
+  { doneKeys: ['SXB-1', 'SXB-3'], change: 'one unfinished issue moves to Done' },
+  { doneKeys: [], change: 'the Done issue moves to To Do' },
+])('withholds a historical destination after $change', async ({ doneKeys }) => {
+  siteBFixture({}, siteBSelection, { doneKeys })
   expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
 })
 
