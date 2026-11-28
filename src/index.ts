@@ -5,6 +5,8 @@ import { listChoices, type ChoiceInput } from './jira/capture'
 import { jiraGetAsCaller } from './jira/transport'
 import type { ChoiceResult, Decision, Incomplete, Prediction, Selection, Stale, Unavailable } from './preview/types'
 import { fingerprint, makeSnapshotService, readSelection, review, type Snapshot, type SnapshotDeps, type SnapshotRepo, type SnapshotService } from './previews/snapshots'
+import { isJiraId } from './verification/compare'
+import { jiraVerificationGet, makeVerificationRepo, makeVerificationService, readCompletedEvidence, type RecordVerificationInput, type RecordVerificationReply, type VerificationRepo, type VerificationView } from './verification/record'
 
 const access = { state: 'unavailable', reason: 'access' } as const
 const invalidRequest = { state: 'incomplete', reasons: ['invalid-request'] } as const
@@ -12,6 +14,10 @@ const forgeSnapshotRepo: SnapshotRepo = {
   get: key => kvs.get<Snapshot>(key),
   put: (key, snapshot) => kvs.set(key, snapshot, { keyPolicy: 'FAIL_IF_EXISTS' }),
 }
+const forgeVerificationRepo = makeVerificationRepo({
+  get: key => kvs.get(key),
+  insert: (key, slot) => kvs.set(key, slot, { keyPolicy: 'FAIL_IF_EXISTS' }),
+})
 
 function payloadFields(payload: unknown): Record<string, unknown> {
   return payload !== null && typeof payload === 'object' && !Array.isArray(payload)
@@ -49,7 +55,11 @@ function renderPrediction(prediction: Prediction): Prediction {
   }
 }
 
-type PreviewHandlerDeps = Omit<SnapshotDeps, 'repo'> & { repo?: SnapshotRepo }
+type PreviewHandlerDeps = Omit<SnapshotDeps, 'repo'> & {
+  repo?: SnapshotRepo
+  verificationRepo?: VerificationRepo
+  verificationGet?: SnapshotDeps['get']
+}
 
 export type ReviewReply = {
   state: 'ready'
@@ -67,6 +77,7 @@ export type OpenReply = {
   selection: Selection
   boardLabels: readonly [string, string]
   prediction: Prediction
+  verification?: readonly VerificationView[]
 } | Incomplete | Unavailable | Stale
 
 export type PreviewResolver = {
@@ -74,10 +85,14 @@ export type PreviewResolver = {
   review: (input: Selection) => ReviewReply
   lock: (input: { selection: Selection; reviewedHash: string }) => LockReply
   open: (input: { id: string }) => OpenReply
+  recordVerification: (input: RecordVerificationInput) => RecordVerificationReply
 }
 
-export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: PreviewHandlerDeps) {
+export function makePreviewHandlers({ repo = forgeSnapshotRepo, verificationRepo = forgeVerificationRepo, verificationGet, ...deps }: PreviewHandlerDeps) {
   const snapshots = makeSnapshotService({ ...deps, repo })
+  const verification = makeVerificationService({
+    ...deps, get: verificationGet ?? jiraVerificationGet(deps.get), snapshots, repo: verificationRepo,
+  })
   return {
     review: async ({ payload, context }: Request<unknown>): Promise<ReviewReply> => {
       if (!isAccountId(context.accountId)) return access
@@ -109,6 +124,7 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: Previ
     },
 
     open: async ({ payload, context }: Request<unknown>): Promise<OpenReply> => {
+      const startedAt = Date.now()
       if (!isAccountId(context.accountId)) return access
       const { id } = payloadFields(payload)
       if (!isPreviewId(id)) return invalidRequest
@@ -117,10 +133,24 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, ...deps }: Previ
 
       const { capture, prediction, savedAt } = result.snapshot
       const [first, second] = capture.boards
+      const observations = result.state === 'closed' ? await verification.load(result.snapshot, startedAt) : []
+      if (!Array.isArray(observations)) return observations
       return {
         state: result.state, id, savedAt, selection: capture.selection,
         boardLabels: [first.label, second.label] as const, prediction: renderPrediction(prediction),
+        ...(observations.length ? { verification: observations } : {}),
       }
+    },
+
+    recordVerification: ({ payload, context }: Request<unknown>) => {
+      if (!isAccountId(context.accountId)) return access
+      const { previewId, boardId, completedEvidence } = payloadFields(payload)
+      if (!isPreviewId(previewId) || !isJiraId(boardId)) return invalidRequest
+      const completed = completedEvidence === undefined ? undefined : readCompletedEvidence(completedEvidence)
+      if (completedEvidence !== undefined && !completed) {
+        return { state: 'incomplete', reasons: ['invalid-completion-evidence'] } as const
+      }
+      return verification.record(context.accountId, { previewId, boardId, completedEvidence: completed })
     },
   }
 }

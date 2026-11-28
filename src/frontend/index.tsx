@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { makeInvoke } from '@forge/bridge'
 import ForgeReconciler, {
-  Button, DynamicTable, Heading, Inline, Label, SectionMessage, Select, Stack, Strong, Text, Textfield,
+  Button, DynamicTable, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield,
 } from '@forge/react'
 import type { LockReply, OpenReply, PreviewResolver, ReviewReply } from '../index'
 import type { ChoiceInput } from '../jira/capture'
 import type {
   Choice, ChoiceResult, Decision, Incomplete, PreviewRow, Selection, Stale, Unavailable,
 } from '../preview/types'
+import type { ObservationView, VerificationView } from '../verification/record'
 import { previewRows, toPreviewView } from './preview-view'
 
 type Failure = Incomplete | Stale | Unavailable
@@ -21,7 +22,7 @@ type ChoiceState = Omit<Extract<ChoiceResult, { state: 'ready' }>, 'state'> & {
 type CaptureReply =
   | { action: 'review'; reply: ReviewReply }
   | { action: 'lock'; reply: LockReply; review: ReadyReview }
-  | { action: 'open'; reply: OpenReply }
+  | { action: 'open'; reply: OpenReply; verificationFailure?: true }
 type CaptureAction = CaptureReply['action']
 type Capture = CaptureReply | { action: CaptureAction; reply?: undefined; failure?: Unavailable }
 
@@ -79,6 +80,14 @@ function ChoiceSelect({ name, label, choices, value, onChange }: {
 }
 
 function incompleteMessage(reasons: readonly string[]): string {
+  if (reasons.includes('invalid-completion-evidence')) {
+    return 'Check that each completed issue ID and the report reference belong to this Jira close.'
+  }
+  if (reasons.includes('verification-sprint-open')) return 'Jira has yet to confirm closure. Reopen the saved preview after it closes.'
+  if (reasons.includes('verification-issue-limit')) return 'The visible source sprint exceeds the 200-issue verification limit.'
+  if (reasons.includes('verification-configuration-changed')) {
+    return 'The Jira board filter or columns changed. Review the original board setup before relying on verification.'
+  }
   if (reasons.includes('unresolved-issues')) {
     return 'Some issues have unsupported types, subtasks, or status evidence. Review the affected rows and resolve their limitations in Jira before trying again.'
   }
@@ -95,22 +104,26 @@ function incompleteMessage(reasons: readonly string[]): string {
   return 'Required Jira data could not be verified. Check the board and sprint inputs, then try again.'
 }
 
-function CaptureFailure({ result }: { result: Failure }) {
+function CaptureFailure({ result, verification = false }: { result: Failure; verification?: boolean }) {
   if (result.state === 'unavailable') {
+    const accessCopy = verification
+      ? 'Check your Jira access and reopen the saved preview.'
+      : 'Check your Jira access and confirm that the saved preview belongs to your account if you are opening one.'
+    const requestCopy = verification ? 'Could not check Jira outcomes. Try again.' : 'The request failed. Try again.'
     return (
       <SectionMessage title="Unavailable" appearance="error">
-        <Text>{result.reason === 'access'
-          ? 'Check your Jira access and confirm that the saved preview belongs to your account if you are opening one.'
-          : 'The request failed. Try again.'}</Text>
+        <Text>{result.reason === 'access' ? accessCopy : requestCopy}</Text>
       </SectionMessage>
     )
   }
   if (result.state === 'stale') {
     return (
       <SectionMessage title="Stale preview" appearance="warning">
-        <Text>{result.reason === 'sprint-closed'
-          ? 'The sprint has closed. Open a previously saved preview to start verification.'
-          : 'Jira inputs changed. Review the current comparison before locking a new preview.'}</Text>
+        <Text>{verification
+          ? 'Reopen the saved preview to check its current Jira state.'
+          : result.reason === 'sprint-closed'
+            ? 'The sprint has closed. Open a previously saved preview to start verification.'
+            : 'Jira inputs changed. Review the current comparison before locking a new preview.'}</Text>
       </SectionMessage>
     )
   }
@@ -194,7 +207,235 @@ function Comparison({ view, boardLabels, partial = false }: {
   )
 }
 
-function CaptureContent({ capture, draftBoardLabels }: { capture?: Capture; draftBoardLabels: BoardLabels }) {
+const verificationOutcomes: Record<Decision['outcome'], string> = {
+  destination: 'Destination sprint',
+  backlog: 'Backlog',
+  complete: 'Completed',
+  unresolved: 'Unresolved',
+}
+
+const verificationMessages = {
+  pending: { title: 'Pending', appearance: 'information', copy: 'Jira evidence is incomplete or still changing. Recheck outcomes when more evidence is available.' },
+  match: { title: 'Match', appearance: 'success', copy: 'The observed outcomes match the saved prediction.' },
+  mismatch: { title: 'Mismatch', appearance: 'warning', copy: 'Settled Jira observations differ from the saved prediction. Review the differences below.' },
+} as const
+
+const observationTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC',
+})
+
+type OpenedPreview = Extract<OpenReply, { id: string }>
+
+function VerificationObservation({ observation, rows, boardId, boardLabel, previous = false }: {
+  observation: ObservationView
+  rows: readonly PreviewRow[]
+  boardId: string
+  boardLabel: string
+  previous?: boolean
+}) {
+  const { result, observed, observedAt, references, verificationId } = observation
+  const date = new Date(observedAt)
+  const when = Number.isNaN(date.getTime()) ? 'Observation time unavailable' : observationTime.format(date) + ' UTC'
+  const { title, appearance, copy } = verificationMessages[result.state]
+  const outcomeById = new Map(observed.map(({ issueId, outcome }) => [issueId, outcome]))
+  const changed = new Set(result.changed.map(({ issueId }) => issueId))
+  const missing = new Set(result.missingIds)
+  const keys = new Map(rows.map(({ issue }) => [issue.id, issue.key]))
+  const ordered = result.state === 'mismatch'
+    ? [...rows.filter(({ issue }) => changed.has(issue.id)), ...rows.filter(({ issue }) => !changed.has(issue.id))]
+    : rows
+  const displayRows = previous ? ordered.filter(({ issue }) => changed.has(issue.id) || missing.has(issue.id)) : ordered
+  const unexpected = result.state === 'mismatch' ? result.unexpectedIds : []
+  const tableRows = displayRows.map(({ issue, decisions }) => {
+    const expected = decisions.find(decision => decision.boardId === boardId)?.outcome ?? 'unresolved'
+    const actual = outcomeById.get(issue.id)
+    return {
+      key: issue.id,
+      cells: [
+        { content: issue.key },
+        { content: verificationOutcomes[expected] },
+        { content: actual ? verificationOutcomes[actual] : 'Pending' },
+      ],
+    }
+  })
+  for (const id of unexpected) {
+    const actual = outcomeById.get(id)
+    tableRows.push({
+      key: id,
+      cells: [{ content: keys.get(id) ?? id }, { content: 'Outside saved prediction' },
+        { content: actual ? verificationOutcomes[actual] : 'Pending' }],
+    })
+  }
+
+  const caption = previous ? 'Expected and observed outcomes from the previous mismatch' : 'Expected and observed outcomes'
+  return (
+    <Stack space="space.200">
+      <SectionMessage title={previous ? 'Previous mismatch' : title} appearance={appearance}>
+        <Text>{copy}</Text>
+        <Text>Jira closing board ? {boardLabel}</Text>
+        <Text>Observed at ? {when}</Text>
+        <Text>Verification ID ? {verificationId}</Text>
+      </SectionMessage>
+      {references.length > 0 && <Stack space="space.050">
+        <Text><Strong>Evidence sources</Strong></Text>
+        {references.map((reference, index) => {
+          const reportLabel = 'Operator-confirmed Jira completed-work report'
+          const separator = reportLabel + ' ? '
+          return reference.startsWith(separator)
+            ? <Stack key={index} space="space.050"><Text>{reportLabel}</Text><Text>{reference.slice(separator.length)}</Text></Stack>
+            : <Text key={index}>{reference}</Text>
+        })}
+      </Stack>}
+      {result.state === 'mismatch' && result.missingIds.length > 0 &&
+        <Text>Missing from settled evidence ? {result.missingIds.map(id => keys.get(id) ?? id).join(', ')}</Text>}
+      {unexpected.length > 0 && <Text>Unexpected in settled evidence ? {unexpected.join(', ')}</Text>}
+      <DynamicTable
+        caption={caption}
+        label={caption}
+        head={{ cells: [
+          { key: 'issue', content: 'Issue' },
+          { key: 'expected', content: 'Expected outcome' },
+          { key: 'observed', content: 'Observed outcome' },
+        ] }}
+        rows={tableRows}
+        rowsPerPage={20}
+        emptyView={<Text>No issues were recorded for this comparison.</Text>}
+      />
+    </Stack>
+  )
+}
+
+function ClosedVerification({ preview, onAccessFailure }: {
+  preview: OpenedPreview
+  onAccessFailure: (failure: Failure) => void
+}) {
+  const [boardId, setBoardId] = useState('')
+  const [verification, setVerification] = useState<readonly VerificationView[]>(
+    'verification' in preview ? preview.verification ?? [] : [],
+  )
+  const [showReport, setShowReport] = useState(false)
+  const [ids, setIds] = useState('')
+  const [reference, setReference] = useState('')
+  const [failure, setFailure] = useState<Failure>()
+  const [pending, setPending] = useState(false)
+  const request = useRef<symbol | null>(null)
+  useEffect(() => () => { request.current = null }, [])
+
+  const boards = preview.selection.boardIds.map((id, index) => ({ id, label: preview.boardLabels[index] }))
+  const selected = boards.find(board => board.id === boardId)
+  const boardLabel = selected ? choiceLabel(selected) : ''
+  const saved = verification.find(item => item.boardId === boardId)
+  const previous = saved?.settledMismatch
+  const issueIds = ids.trim().split(/[,\s]+/).filter(Boolean)
+  const invalidIds = issueIds.length === 0 || issueIds.length > 200 ||
+    issueIds.some(id => !/^[1-9][0-9]{0,18}$/.test(id)) || new Set(issueIds).size !== issueIds.length
+  const invalidReference = !reference.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(reference.trim())
+  const invalidReport = showReport && (invalidIds || invalidReference)
+
+  async function verify() {
+    if (request.current || !boardId || invalidReport) return
+    const current = Symbol()
+    request.current = current
+    setFailure(undefined)
+    setPending(true)
+    try {
+      const result = await invoke('recordVerification', {
+        previewId: preview.id, boardId,
+        ...(showReport ? { completedEvidence: { issueIds, reference: reference.trim() } } : {}),
+      })
+      if (request.current !== current) return
+      if (!('verificationId' in result)) {
+        if (result.state === 'stale' || (result.state === 'unavailable' && result.reason === 'access')) onAccessFailure(result)
+        else setFailure(result)
+        return
+      }
+
+      const reopened = await invoke('open', { id: preview.id })
+      if (request.current !== current) return
+      if (reopened.state === 'closed' && reopened.id === preview.id) {
+        const observed = reopened.verification?.find(item => item.boardId === boardId)
+        if (observed?.latest.verificationId === result.verificationId && reopened.verification) {
+          setVerification(reopened.verification)
+        } else {
+          setFailure(requestFailed)
+        }
+      } else if (reopened.state === 'unavailable' && reopened.reason === 'request-failed') {
+        setFailure(reopened)
+      } else if (reopened.state === 'unavailable' || reopened.state === 'stale' || reopened.state === 'incomplete') {
+        onAccessFailure(reopened)
+      } else {
+        onAccessFailure(requestFailed)
+      }
+    } catch {
+      if (request.current === current) setFailure(requestFailed)
+    } finally {
+      if (request.current === current) {
+        request.current = null
+        setPending(false)
+      }
+    }
+  }
+
+  return (
+    <Stack space="space.200">
+      <Heading as="h3">Verify closed sprint</Heading>
+      <ChoiceSelect name="verification-board" label="Jira closing board" value={boardId}
+        choices={boards}
+        onChange={value => {
+          request.current = null
+          setPending(false)
+          setBoardId(value)
+          setFailure(undefined)
+          setShowReport(false)
+          setIds('')
+          setReference('')
+        }} />
+      {!boardId && <Text>Select the board used to close the sprint in Jira.</Text>}
+      {boardId && <>
+        {!saved && !pending && !failure && <Text>No verification recorded. Choose Verify sprint outcomes to check Jira.</Text>}
+        {showReport && <Stack space="space.100">
+          <Stack space="space.050">
+            <Label labelFor="completed-ids">Completed issue IDs</Label>
+            <TextArea id="completed-ids" name="completed-ids" value={ids} spellCheck={false}
+              maxLength={4200} isDisabled={pending} isInvalid={ids !== '' && invalidIds} onChange={event => setIds(event.target.value)} />
+            <Text>{ids && invalidIds
+              ? 'Enter up to 200 unique numeric issue IDs.'
+              : 'Enter the numeric issue IDs from Jira?s completed-work report, separated by commas or new lines.'}</Text>
+          </Stack>
+          <Stack space="space.050">
+            <Label labelFor="completion-reference">Jira completed-work report reference</Label>
+            <Textfield id="completion-reference" name="completion-reference" value={reference}
+              maxLength={512} isDisabled={pending} isInvalid={reference !== '' && invalidReference} onChange={event => setReference(event.target.value)} />
+            {reference && invalidReference && <Text>Enter the report reference on one line.</Text>}
+          </Stack>
+        </Stack>}
+        <Inline space="space.100" shouldWrap>
+          <LoadingButton appearance="primary" isDisabled={pending || invalidReport} isLoading={pending} onClick={() => void verify()}>
+            {saved ? 'Recheck outcomes' : 'Verify sprint outcomes'}
+          </LoadingButton>
+          <Button isDisabled={pending} onClick={() => setShowReport(!showReport)}>
+            {showReport ? 'Use Jira issue evidence' : 'Use a completed-work report'}
+          </Button>
+        </Inline>
+        {pending && <SectionMessage title="Checking Jira outcomes?" appearance="information">
+          <Text>Reading caller-visible Jira evidence.</Text>
+        </SectionMessage>}
+        {failure && <CaptureFailure result={failure} verification />}
+        {saved && <VerificationObservation observation={saved.latest} rows={preview.prediction.rows}
+          boardId={boardId} boardLabel={boardLabel} previous={Boolean(failure && saved.latest.result.state === 'mismatch')} />}
+        {previous && previous.verificationId !== saved?.latest.verificationId &&
+          <VerificationObservation observation={previous} rows={preview.prediction.rows}
+            boardId={boardId} boardLabel={boardLabel} previous />}
+      </>}
+    </Stack>
+  )
+}
+
+function CaptureContent({ capture, draftBoardLabels, onVerificationFailure }: {
+  capture?: Capture
+  draftBoardLabels: BoardLabels
+  onVerificationFailure?: (failure: Failure) => void
+}) {
   if (!capture) return null
   if (!capture.reply) {
     return capture.failure
@@ -207,7 +448,7 @@ function CaptureContent({ capture, draftBoardLabels }: { capture?: Capture; draf
     const view = capture.action === 'review' ? toPreviewView(capture.reply) : undefined
     return (
       <Stack space="space.200">
-        <CaptureFailure result={reply} />
+        <CaptureFailure result={reply} verification={capture.action === 'open' && capture.verificationFailure} />
         {view && view.allRows.length > 0 && <Comparison view={view} boardLabels={draftBoardLabels} partial />}
       </Stack>
     )
@@ -244,9 +485,11 @@ function CaptureContent({ capture, draftBoardLabels }: { capture?: Capture; draf
         <Text>Saved at {reply.savedAt}</Text>
         <Text>Active sprint ID {reply.selection.activeSprintId} · Destination ID {reply.selection.destinationSprintId}</Text>
         <Text>{reply.state === 'closed'
-          ? 'Jira confirms the sprint is closed. Use the saved statuses and predictions below to compare with the actual issue outcomes in Jira.'
+          ? 'Jira confirms the sprint is closed. Verify the locked prediction against current Jira evidence.'
           : 'Complete the sprint on your chosen board in Jira, then reopen this ID for verification.'}</Text>
       </SectionMessage>
+      {reply.state === 'closed' && onVerificationFailure &&
+        <ClosedVerification key={reply.id} preview={reply} onAccessFailure={onVerificationFailure} />}
       <Comparison view={previewRows(reply.prediction)}
         boardLabels={comparisonBoardLabels(reply.boardLabels, reply.selection.boardIds)} />
     </Stack>
@@ -419,7 +662,9 @@ export function App() {
         <Inline>
           <Button isDisabled={!canOpen} onClick={openSaved}>Open saved preview</Button>
         </Inline>
-        {capture?.action === 'open' && <CaptureContent capture={capture} draftBoardLabels={draftBoardLabels} />}
+        {capture?.action === 'open' && <CaptureContent capture={capture} draftBoardLabels={draftBoardLabels}
+          onVerificationFailure={reply => setCapture(current => current === capture
+            ? { action: 'open', reply, verificationFailure: true } : current)} />}
       </Stack>
     </Stack>
   )

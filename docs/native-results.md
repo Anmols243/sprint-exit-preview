@@ -94,3 +94,17 @@ Pass requires a board-dependent destination change, exact agreement on supported
 | Incumbent comparison | **Pending** | The DiViM documentation review is recorded above. Hands-on comparison remains open. |
 
 **Verdict.** Both native close paths passed on the recorded fixtures. The competitive comparison remains pending the hands-on incumbent trial.
+
+
+## Task 6 replay of the saved gate predictions
+
+The gate table above records independent native Jira outcomes. Use the same licensed caller and the Site B **Sprint Exit (DEVELOPMENT)** project page to exercise the new verification resolver against them. Keep both closed sprint records in their current state.
+
+| Saved preview | Jira closing board | Expected settled result |
+| --- | --- | --- |
+| a85297e3-230c-4b80-9a72-3f7fefd85826 | Mobile (181) | Match. SXB-1 in 5209, SXB-2 in backlog, SXB-3 completed. |
+| 3aa8dd4d-e705-4ae5-aeca-97939d914ada | All Engineering (180) | Match. SXB-5 and SXB-6 in 5211, SXB-7 completed. |
+
+For each preview, open the saved ID, choose the closing board above, and select **Verify sprint outcomes**. If the first observation has complete evidence, select **Recheck outcomes** to settle it. If completion remains Pending because Jira omits the current issue fields, consult the native completed-work report for that close. Enter the caller-visible numeric issue IDs and the report reference using **Use a completed-work report**, then recheck with the same evidence. Save the verification ID, UTC observation time, evidence sources, and exact outcome sets. Record a settled mismatch even if a later observation matches.
+
+**Live Task 6 recording is pending on development v4.5.0.** The Task 5 reopen checks established that the source sprints were closed. The replay above checks the new comparison and observation storage against the independent gate results.
