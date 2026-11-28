@@ -225,3 +225,34 @@ test('shows zero differences after locking and reopening only complete predictio
     mockedInvoke.mockReset()
   }
 })
+
+
+test('shows a refused stale lock as changed inputs and requires a new review', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'review') return Promise.resolve(demoReply)
+    if (method === 'lock') return Promise.resolve({ state: 'stale', reason: 'inputs-changed' } satisfies LockReply)
+    throw new Error('Unexpected invocation: ' + method)
+  })
+  const { page, change, button, click, tables } = await mountPage()
+  try {
+    await change('first-board', '21')
+    await change('second-board', '22')
+    await change('active-sprint', '107')
+    await change('destination-sprint', '108')
+    await click('Review comparison')
+    await click('Lock preview')
+
+    expect(page.root.findByType('SectionMessage').props.title).toBe('Stale preview')
+    expect(page.root.findAllByType('Text').map(text => text.props.children))
+      .toContain('Jira inputs changed. Review the current comparison before locking a new preview.')
+    expect(tables()).toHaveLength(0)
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+    await click('Review comparison')
+    expect(button('Lock preview').props.isDisabled).toBe(false)
+  } finally {
+    await act(async () => { page?.unmount() })
+    mockedInvoke.mockReset()
+  }
+})

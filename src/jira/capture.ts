@@ -338,8 +338,13 @@ function asChoice({ id, label }: Choice): Choice {
   return { id, label }
 }
 
+type ChoiceScope = {
+  boardIds: Selection['boardIds']
+  sprintPairs: readonly Pick<Selection, 'activeSprintId' | 'destinationSprintId'>[]
+}
+
 export async function listChoices(
-  get: JiraGet, input: unknown, evidence: TrustedEvidence = {}, scope?: Selection,
+  get: JiraGet, input: unknown, evidence: TrustedEvidence = {}, scope?: ChoiceScope,
 ): Promise<ChoiceResult> {
   try {
     const query = record(input)
@@ -347,8 +352,9 @@ export async function listChoices(
     const { boardIds, activeSprintId } = query
     if ((boardIds !== undefined && !isBoardPair(boardIds)) ||
         (activeSprintId !== undefined && (!boardIds || !isId(activeSprintId)))) incomplete('invalid-selection')
+    const scopedPair = scope?.sprintPairs.find(pair => pair.activeSprintId === activeSprintId)
     if (scope && ((boardIds && !boardIds.every((id) => scope.boardIds.includes(id))) ||
-        (activeSprintId && activeSprintId !== scope.activeSprintId))) incomplete('destination-unverified')
+        (activeSprintId && !scopedPair))) incomplete('destination-unverified')
 
     const { read, proves } = boundedReader(get)
     const boards = await discoverBoards(read, evidence, scope?.boardIds)
@@ -363,7 +369,8 @@ export async function listChoices(
     ])
     if (!boardIds.every((id) => boards.some((board) => board.id === id))) incomplete('board-scope-unverified')
     activeSprints.push(...[...sprints.values()]
-      .filter((sprint) => sprint.state === 'active' && (!scope || sprint.id === scope.activeSprintId)).map(asChoice))
+      .filter(sprint => sprint.state === 'active' &&
+        (!scope || scope.sprintPairs.some(pair => pair.activeSprintId === sprint.id))).map(asChoice))
     if (!activeSprintId) return { state: 'ready', boards, activeSprints, futureSprints }
 
     // The scoped fixture listing may omit origins. Confirm its selected sprints directly before using the proof.
@@ -378,7 +385,7 @@ export async function listChoices(
     if (listedActive?.state !== 'active') incomplete('active-sprint-unverified')
     const activeSprint = await verifySprint(listedActive)
     for (const listing of sprints.values()) {
-      if (listing.state !== 'future' || (scope && listing.id !== scope.destinationSprintId)) continue
+      if (listing.state !== 'future' || (scopedPair && listing.id !== scopedPair.destinationSprintId)) continue
       const destinationSprint = await verifySprint(listing)
       if (await proves(evidence.destinationEligible, {
         activeSprint, destinationSprint, boards: [firstBoard, secondBoard],

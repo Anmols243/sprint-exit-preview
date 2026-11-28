@@ -9,8 +9,9 @@ import type { BoardEvidence, Capture, Id, Incomplete, Prediction, Selection, Sta
 
 type Failure = Unavailable | Incomplete | Stale
 type CaptureValidator = (capture: Capture) => Incomplete | undefined
-export type ReviewResult = { state: 'ready', capture: Capture, prediction: Prediction }
-  | (Incomplete & { partial?: Prediction }) | Unavailable | Stale
+type CapturedReview = { state: 'ready', capture: Capture, prediction: Prediction }
+  | (Incomplete & { partial?: Prediction })
+export type ReviewResult = CapturedReview | Unavailable | Stale
 
 export type Snapshot = {
   id: string
@@ -70,12 +71,16 @@ export async function review(
 ): Promise<ReviewResult> {
   const result = await capturePreview(get, selection, evidence)
   if (result.state !== 'ready') return result
-  const invalidCapture = validateCapture?.(result.capture)
+  return reviewCapture(result.capture, validateCapture)
+}
+
+function reviewCapture(capture: Capture, validateCapture?: CaptureValidator): CapturedReview {
+  const invalidCapture = validateCapture?.(capture)
   if (invalidCapture) return invalidCapture
-  const prediction = predict(result.capture)
+  const prediction = predict(capture)
   return prediction.unresolvedIds.length > 0
     ? { state: 'incomplete', reasons: ['unresolved-issues'], partial: prediction }
-    : { state: 'ready', capture: result.capture, prediction }
+    : { state: 'ready', capture, prediction }
 }
 
 function snapshotKey(owner: string, id: string): string {
@@ -266,11 +271,16 @@ export function makeSnapshotService({ get, repo, now, newId, evidence, validateC
   return {
     async lock(owner, selection, reviewedHash) {
       try {
-        const result = await review(get, selection, evidence, validateCapture)
+        const current = await capturePreview(get, selection, evidence)
+        if (current.state !== 'ready') return current
+        const result = reviewCapture(current.capture)
         if (result.state === 'incomplete') return { state: 'incomplete', reasons: result.reasons }
-        if (result.state !== 'ready') return result
+
         const inputHash = fingerprint(result.capture)
+        // Detect changes in supported, caller-verified inputs before checking the fixture baseline.
         if (inputHash !== reviewedHash) return stale
+        const invalidCapture = validateCapture?.(result.capture)
+        if (invalidCapture) return invalidCapture
 
         const id = newId()
         const savedAt = now()

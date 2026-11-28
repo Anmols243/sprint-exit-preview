@@ -281,12 +281,15 @@ const siteBColumns = [
 
 function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
   boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
-}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'], allIssuesOnMobile = false }: {
+}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'], allIssuesOnMobile = false,
+  issueIdentities = [[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']],
+}: {
+  issueIdentities?: readonly (readonly [number, string])[]
   issueProject?: Record<string, string>; originBoardId?: number; doneKeys?: readonly string[]; allIssuesOnMobile?: boolean
 } = {}) {
   const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId }
   const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId }
-  const issues = ([[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']] as const).map(([id, key]) => ({
+  const issues = issueIdentities.map(([id, key]) => ({
     id, key, fields: {
       sprint: activeSprint, issuetype: { id: '90', subtask: false }, project: { id: '10202', ...issueProject },
       status: doneKeys.includes(key) ? { id: '30', name: 'Done' } : { id: '10', name: 'To Do' }, subtasks: [],
@@ -692,9 +695,6 @@ it('uses the exact live fixture proof to review, lock and reopen under the trust
     expect(await callSiteBPreview('open', { id: locked.id })).toEqual({
       state: 'incomplete', reasons: ['destination-unverified'],
     })
-    expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: reviewed.reviewedHash })).toEqual({
-      state: 'incomplete', reasons: ['destination-unverified'],
-    })
     expect(kvs.set).toHaveBeenCalledTimes(1)
   } finally {
     vi.mocked(kvs.get).mockReset()
@@ -727,3 +727,92 @@ it('reviews verified full membership as Ready with zero changes and can lock', a
   expect(view).toMatchObject({ state: 'ready', changedRows: [], canLock: true })
   expect(view.allRows.map(row => row.issue.key)).toEqual(['SXB-1', 'SXB-2', 'SXB-3'])
 })
+
+
+it('reports a reviewed status change as stale at lock without saving an unverified fixture', async () => {
+  siteBFixture()
+  vi.mocked(kvs.set).mockClear()
+  const reviewed = await callSiteBPreview('review') as ReviewReply
+  if (reviewed.state !== 'ready') throw new Error('Baseline review must be ready')
+
+  siteBFixture({}, siteBSelection, { doneKeys: ['SXB-1', 'SXB-3'] })
+  expect(await callSiteBPreview('review')).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+  expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: reviewed.reviewedHash }))
+    .toEqual({ state: 'stale', reason: 'inputs-changed' })
+  expect(kvs.set).not.toHaveBeenCalled()
+})
+
+const secondSelection = { ...siteBSelection, activeSprintId: '5308', destinationSprintId: '5309' }
+const secondFixtureIssues = [[75021, 'SXB-5'], [75023, 'SXB-6'], [75028, 'SXB-7']] as const
+const secondFixtureVariable = 'SITE_B_SECOND_FIXTURE'
+const secondFixtureRegistration = '5308:5309:75021:75023:75028'
+
+it('offers only the registered second pair for its active sprint and can review and lock it', async () => {
+  const boards = ['181', '180'].map(id => ({ id, name: 'Fixture board ' + id, type: 'scrum' }))
+  siteBFixture({
+    '/rest/agile/1.0/board': { body: { startAt: 0, isLast: true, values: boards } },
+  }, secondSelection, { issueIdentities: secondFixtureIssues, doneKeys: ['SXB-7'] })
+  vi.mocked(kvs.set).mockClear()
+  vi.stubEnv(secondFixtureVariable, secondFixtureRegistration)
+  try {
+    expect(await callSiteBPreview('listChoices', { boardIds: secondSelection.boardIds })).toMatchObject({
+      state: 'ready', activeSprints: [{ id: '5308' }], futureSprints: [],
+    })
+    expect(await callSiteBPreview('listChoices', {
+      boardIds: secondSelection.boardIds, activeSprintId: secondSelection.activeSprintId,
+    })).toMatchObject({ state: 'ready', futureSprints: [{ id: '5309' }] })
+    const reviewed = await callSiteBPreview('review', secondSelection) as ReviewReply
+    expect(reviewed).toMatchObject({ state: 'ready', prediction: { changedIds: ['75023'], unresolvedIds: [] } })
+    if (reviewed.state !== 'ready') throw new Error('Second fixture must be ready')
+    expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: reviewed.reviewedHash }))
+      .toMatchObject({ state: 'locked' })
+    expect(kvs.set).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it.each([
+  ['denied board configuration', { [mobilePath + '/configuration']: { status: 404 } }, secondFixtureIssues,
+    { state: 'incomplete', reasons: ['route-denied'] }, { state: 'incomplete', reasons: ['route-denied'] }],
+  ['HTTP 200 empty Mobile intersection', {
+    ['/rest/software/1.0/board/181/sprint/5308/issue']: { body: { isLast: true, issues: [] } },
+  }, secondFixtureIssues, { state: 'incomplete', reasons: ['membership-unverified'] },
+    { state: 'incomplete', reasons: ['membership-unverified'] }],
+  ['unexpected sprint member', {}, [[75021, 'SXB-5'], [75025, 'SXB-8'], [75028, 'SXB-7']],
+    { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, { state: 'stale', reason: 'inputs-changed' }],
+] as const)('withholds all second-fixture preview details for %s',
+  async (_label, overrides, issueIdentities, expectedReview, expectedLock) => {
+    vi.mocked(kvs.set).mockClear()
+    vi.stubEnv(secondFixtureVariable, secondFixtureRegistration)
+    try {
+      siteBFixture({}, secondSelection, { issueIdentities: secondFixtureIssues, doneKeys: ['SXB-7'] })
+      const reviewed = await callSiteBPreview('review', secondSelection) as ReviewReply
+      if (reviewed.state !== 'ready') throw new Error('Second fixture baseline must be ready')
+
+      siteBFixture(overrides, secondSelection, { issueIdentities, doneKeys: ['SXB-7'] })
+      expect(await callSiteBPreview('review', secondSelection)).toEqual(expectedReview)
+      expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: reviewed.reviewedHash }))
+        .toEqual(expectedLock)
+      expect(kvs.set).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  },
+)
+
+it.each([undefined, '5308:5209:75021:75023:75028', '5308:5309:75021:75021:75028'])(
+  'refuses the second fixture without valid server registration (%s)',
+  async (registration) => {
+    vi.stubEnv(secondFixtureVariable, registration)
+    requestJira.mockClear()
+    try {
+      expect(await callSiteBPreview('review', { ...secondSelection, nativeDialogsConfirmed: true })).toEqual({
+        state: 'incomplete', reasons: ['destination-unverified'],
+      })
+      expect(requestJira).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  },
+)

@@ -14,8 +14,40 @@ const fixtureInstallContext = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494
 const broadBoardId = '180'
 const mobileBoardId = '181'
 const fixtureProjectId = '10202'
-const fixtureActiveSprintId = '5208'
-const fixtureDestinationSprintId = '5209'
+const fixtureBoardIds = [mobileBoardId, broadBoardId] as const
+
+type Fixture = Pick<Selection, 'activeSprintId' | 'destinationSprintId'> & {
+  issueIdentity: 'key' | 'id'
+  issueIdentities: readonly [mobileUnfinished: string, apiUnfinished: string, mobileDone: string]
+  allowFullMobileMembership?: boolean
+}
+
+const baseline: Fixture = {
+  activeSprintId: '5208',
+  destinationSprintId: '5209',
+  issueIdentity: 'key',
+  issueIdentities: ['SXB-1', 'SXB-2', 'SXB-3'],
+  allowFullMobileMembership: true,
+}
+
+function registeredFixtures(): readonly Fixture[] {
+  // Set only after both native dialogs offer the exact second destination.
+  const ids = process.env.SITE_B_SECOND_FIXTURE?.split(':') ?? []
+  if (ids.length !== 5 || ids.some(id => !/^[1-9][0-9]{0,18}$/.test(id)) || new Set(ids.slice(2)).size !== 3) return [baseline]
+  const [activeSprintId, destinationSprintId, mobileUnfinished, apiUnfinished, mobileDone] = ids
+  if ([activeSprintId, destinationSprintId].some(id => id === baseline.activeSprintId || id === baseline.destinationSprintId) ||
+      !readSelection({ boardIds: fixtureBoardIds, activeSprintId, destinationSprintId })) return [baseline]
+  return [baseline, {
+    activeSprintId, destinationSprintId, issueIdentity: 'id',
+    issueIdentities: [mobileUnfinished, apiUnfinished, mobileDone],
+  }]
+}
+
+function findFixture(selection: Selection | undefined): Fixture | undefined {
+  if (!selection || !matchesFixtureBoards(selection.boardIds)) return
+  return registeredFixtures().find(fixture => fixture.activeSprintId === selection.activeSprintId &&
+    fixture.destinationSprintId === selection.destinationSprintId)
+}
 
 function matchesFixtureBoards(boardIds: readonly string[] | undefined): boolean {
   return Array.isArray(boardIds) && boardIds.length === 2 &&
@@ -37,20 +69,17 @@ function matchesFixtureFilter(jql: string, isMobile: boolean): boolean {
 }
 
 const expectedColumnNames = ['to do', 'in progress', 'done']
-const fixtureStatusByIssueKey = new Map([
-  ['SXB-1', 'to do'], ['SXB-2', 'to do'], ['SXB-3', 'done'],
-])
 
-function fixtureEvidence(installContext: unknown, selection: Selection): TrustedEvidence {
-  if (installContext !== fixtureInstallContext || selection?.activeSprintId !== fixtureActiveSprintId ||
-      !matchesFixtureBoards(selection.boardIds)) return {}
+function fixtureEvidence(installContext: unknown): TrustedEvidence {
+  if (installContext !== fixtureInstallContext) return {}
 
   return {
     companyManagedSoftwareVerified: ({ boardId, projectId }) =>
       (boardId === broadBoardId || boardId === mobileBoardId) && projectId === fixtureProjectId,
     // Both native Complete Sprint dialogs offered this destination for the disposable fixture.
     destinationEligible: ({ activeSprint, destinationSprint, boards }) =>
-      activeSprint.id === fixtureActiveSprintId && destinationSprint.id === fixtureDestinationSprintId &&
+      registeredFixtures().some(fixture =>
+        fixture.activeSprintId === activeSprint.id && fixture.destinationSprintId === destinationSprint.id) &&
       activeSprint.originBoardId === broadBoardId && destinationSprint.originBoardId === broadBoardId &&
       matchesFixtureBoards(boards.map(({ id }) => id)) &&
       boards.every(({ id, projectIds, jql, columns, columnNames }) =>
@@ -63,43 +92,36 @@ function fixtureEvidence(installContext: unknown, selection: Selection): Trusted
   }
 }
 
-function hasFixtureMembership(capture: Capture): boolean {
-  const keyById = new Map(capture.issues.map(({ id, key }) => [id, key]))
-  const broadKeys = [...fixtureStatusByIssueKey.keys()]
-  const mobileKeys = ['SXB-1', 'SXB-3']
+function hasFixtureMembership(capture: Capture, fixture: Fixture): boolean {
+  const identitiesById = new Map(capture.issues.map(issue => [issue.id, issue[fixture.issueIdentity]]))
+  const broadIssues = fixture.issueIdentities
+  const mobileIssues = [broadIssues[0], broadIssues[2]]
   const matches = (ids: readonly string[], expected: readonly string[]) => {
-    const keys = new Set(ids.map((id) => keyById.get(id)))
-    return ids.length === expected.length && expected.every((key) => keys.has(key))
+    const identities = new Set(ids.map(id => identitiesById.get(id)))
+    return ids.length === expected.length && expected.every(identity => identities.has(identity))
   }
-  return matches([...keyById.keys()], broadKeys) &&
+  return matches([...identitiesById.keys()], broadIssues) &&
     capture.boards.every(({ id, memberIds }) =>
-      matches(memberIds, broadKeys) || (id === mobileBoardId && matches(memberIds, mobileKeys)),
+      id === mobileBoardId
+        ? matches(memberIds, mobileIssues) || (fixture.allowFullMobileMembership === true && matches(memberIds, broadIssues))
+        : matches(memberIds, broadIssues),
     )
 }
 
-function matchesFixtureStatuses({ boards: [board], issues }: Capture): boolean {
+function matchesFixtureStatuses({ boards: [board], issues }: Capture, fixture: Fixture): boolean {
   const columnByStatus = new Map(board.columns.map(([id], index) => [id, expectedColumnNames[index]]))
-  return issues.every(({ key, statusId, statusName }) => {
-    const observed = statusName.trim().toLowerCase()
-    return observed === fixtureStatusByIssueKey.get(key) && observed === columnByStatus.get(statusId)
+  return issues.every(issue => {
+    const observed = issue.statusName.trim().toLowerCase()
+    const expected = issue[fixture.issueIdentity] === fixture.issueIdentities[2] ? 'done' : 'to do'
+    return observed === expected && observed === columnByStatus.get(issue.statusId)
   })
 }
 
-const fixtureSelection: Selection = {
-  activeSprintId: fixtureActiveSprintId,
-  boardIds: [mobileBoardId, broadBoardId],
-  destinationSprintId: fixtureDestinationSprintId,
-}
-
-function matchesFixtureSelection(selection: Selection | undefined): boolean {
-  return selection?.activeSprintId === fixtureActiveSprintId &&
-    selection.destinationSprintId === fixtureDestinationSprintId && matchesFixtureBoards(selection.boardIds)
-}
-
 function validateFixtureCapture(capture: Capture): Incomplete | undefined {
-  if (!matchesFixtureSelection(capture.selection)) return { state: 'incomplete', reasons: ['destination-unverified'] }
-  if (!hasFixtureMembership(capture)) return { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }
-  if (!matchesFixtureStatuses(capture)) return { state: 'incomplete', reasons: ['destination-unverified'] }
+  const fixture = findFixture(capture.selection)
+  if (!fixture) return { state: 'incomplete', reasons: ['destination-unverified'] }
+  if (!hasFixtureMembership(capture, fixture)) return { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }
+  if (!matchesFixtureStatuses(capture, fixture)) return { state: 'incomplete', reasons: ['destination-unverified'] }
 }
 
 function isDevelopment(): boolean {
@@ -115,7 +137,7 @@ function forSiteB<Result>(
     if (request.context.installContext !== fixtureInstallContext) {
       return { state: 'incomplete', reasons: ['site-unverified'] }
     }
-    if (select && !matchesFixtureSelection(readSelection(select(request.payload)))) {
+    if (select && !findFixture(readSelection(select(request.payload)))) {
       return { state: 'incomplete', reasons: ['destination-unverified'] }
     }
     return handler(request)
@@ -123,7 +145,7 @@ function forSiteB<Result>(
 }
 
 const get = jiraGetAsCaller()
-const evidence = fixtureEvidence(fixtureInstallContext, fixtureSelection)
+const evidence = fixtureEvidence(fixtureInstallContext)
 const preview = makePreviewHandlers({
   get,
   now: () => new Date().toISOString(),
@@ -134,7 +156,7 @@ const preview = makePreviewHandlers({
 
 export const handler = makeResolver({
   listChoices: forSiteB(({ payload, context }) => isAccountId(context.accountId)
-    ? listChoices(get, payload ?? {}, evidence, fixtureSelection)
+    ? listChoices(get, payload ?? {}, evidence, { boardIds: fixtureBoardIds, sprintPairs: registeredFixtures() })
     : { state: 'unavailable', reason: 'access' } as const),
   review: forSiteB(preview.review, payload => payload),
   lock: forSiteB(preview.lock, payload => (payload as { selection?: unknown } | null)?.selection),
@@ -147,6 +169,8 @@ export const handler = makeResolver({
     const read = jiraGetAsCaller()
     const routes: ReadEvidence[] = []
     const diagnostics = new Map<string, ProjectScopeDiagnostic>()
+    const registeredScope = matchesFixtureBoards(payload?.boardIds) &&
+      registeredFixtures().some(fixture => fixture.activeSprintId === payload.activeSprintId)
     const result = await capturePreview(async (path, query) => {
       const response = await read(path, query)
       const { status, body } = response
@@ -159,7 +183,7 @@ export const handler = makeResolver({
       routes.push({ path, status, outcome })
       return response
     }, payload, {
-      ...fixtureEvidence(context.installContext, payload),
+      ...(registeredScope ? fixtureEvidence(context.installContext) : {}),
       onProjectScopeFallback: (diagnostic) => {
         diagnostics.set(diagnostic.boardId + ':' + diagnostic.reason, diagnostic)
       },
