@@ -19,6 +19,22 @@ function matchesFixtureBoards(boardIds: readonly string[] | undefined): boolean 
     boardIds.includes(broadBoardId) && boardIds.includes(mobileBoardId)
 }
 
+function matchesFixtureFilter(jql: string, isMobile: boolean): boolean {
+  const [predicates, ranking, ...extra] = jql.trim().split(/\s+order\s+by\s+/i)
+  // Jira requires ascending Rank for board ranking, and the Rank field's spelling is case sensitive.
+  if (extra.length || !ranking || !/^(?:Rank|"Rank"|'Rank')\s+[Aa][Ss][Cc]$/.test(ranking)) return false
+  const clauses = predicates.split(/\s+and\s+/i)
+  const project = /^project\s*=\s*(?:SXB|"SXB"|'SXB')$/i
+  if (!isMobile) return clauses.length === 1 && project.test(clauses[0])
+
+  return clauses.length === 2 && clauses.some((clause) => project.test(clause)) && clauses.some((clause) => {
+    const label = /^labels\s*=\s*(.+)$/i.exec(clause)?.[1]
+    return label === 'sprint-exit-mobile' || label === '"sprint-exit-mobile"' || label === "'sprint-exit-mobile'"
+  })
+}
+
+const expectedColumnNames = ['to do', 'in progress', 'done']
+
 function fixtureEvidence(installContext: unknown, selection: Selection): TrustedEvidence {
   if (installContext !== fixtureInstallContext || selection?.activeSprintId !== fixtureActiveSprintId ||
       !matchesFixtureBoards(selection.boardIds)) return {}
@@ -29,8 +45,15 @@ function fixtureEvidence(installContext: unknown, selection: Selection): Trusted
     // Both native Complete Sprint dialogs offered this destination for the disposable fixture.
     destinationEligible: ({ activeSprint, destinationSprint, boards }) =>
       activeSprint.id === fixtureActiveSprintId && destinationSprint.id === fixtureDestinationSprintId &&
+      activeSprint.originBoardId === broadBoardId && destinationSprint.originBoardId === broadBoardId &&
       matchesFixtureBoards(boards.map(({ id }) => id)) &&
-      boards.every(({ projectIds }) => projectIds.length === 1 && projectIds[0] === fixtureProjectId),
+      boards.every(({ id, projectIds, jql, columns, columnNames }) =>
+        projectIds.length === 1 && projectIds[0] === fixtureProjectId &&
+        matchesFixtureFilter(jql, id === mobileBoardId) &&
+        columns.length === expectedColumnNames.length && columns.every((ids, index) =>
+          ids.length === 1 && columnNames[index]?.trim().toLowerCase() === expectedColumnNames[index],
+        ),
+      ),
   }
 }
 
@@ -44,6 +67,11 @@ function hasFixtureMembership(capture: Capture): boolean {
   }
   return matches([...keyById.keys()], broadKeys) &&
     capture.boards.every(({ id, memberIds }) => matches(memberIds, id === mobileBoardId ? mobileKeys : broadKeys))
+}
+
+function matchesObservedStatuses({ boards: [board], issues }: Capture): boolean {
+  const columnByStatus = new Map(board.columns.map(([id], index) => [id, expectedColumnNames[index]]))
+  return issues.every(({ statusId, statusName }) => columnByStatus.get(statusId) === statusName.trim().toLowerCase())
 }
 
 export const handler = makeResolver({
@@ -73,15 +101,22 @@ export const handler = makeResolver({
       },
     })
 
-    if (result.state !== 'ready') return { summary: result, routes, diagnostics: [...diagnostics.values()] }
+    const evidenceReport = { routes, diagnostics: [...diagnostics.values()] }
+    if (result.state !== 'ready') return { summary: result, ...evidenceReport }
     const { capture } = result
-    const summary = hasFixtureMembership(capture)
-      ? {
-          state: result.state,
-          sprintMemberIds: capture.issues.map(({ id }) => id),
-          boards: capture.boards.map(({ id, memberIds }) => ({ id, memberIds })),
-        }
-      : { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }
-    return { summary, routes, diagnostics: [...diagnostics.values()] }
+    if (!hasFixtureMembership(capture)) {
+      return { summary: { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, ...evidenceReport }
+    }
+    if (!matchesObservedStatuses(capture)) {
+      return { summary: { state: 'incomplete', reasons: ['destination-unverified'] }, ...evidenceReport }
+    }
+    return {
+      summary: {
+        state: result.state,
+        sprintMemberIds: capture.issues.map(({ id }) => id),
+        boards: capture.boards.map(({ id, memberIds }) => ({ id, memberIds })),
+      },
+      ...evidenceReport,
+    }
   },
 })

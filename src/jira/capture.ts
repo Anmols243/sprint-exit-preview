@@ -6,9 +6,11 @@ import { isJiraConsentError, type JiraGet } from './transport'
 type Row = Record<string, unknown>
 type Query = Readonly<Record<string, string>>
 type Pair<T> = readonly [T, T]
-type Sprint = Choice & { state: 'active' | 'future' | 'closed'; originBoardId: Id }
+type ListedSprint = Choice & { state: 'active' | 'future' | 'closed'; originBoardId?: Id }
+type Sprint = ListedSprint & { originBoardId: Id }
 type BoardScope = Choice & { projectIds: readonly Id[] }
-type ConfiguredBoard = BoardScope & { filterId: Id; jql: string; columns: readonly (readonly Id[])[] }
+type ColumnMapping = { columns: readonly (readonly Id[])[]; columnNames: readonly (string | null)[] }
+type ConfiguredBoard = BoardScope & ColumnMapping & { filterId: Id; jql: string }
 type ReadIssue = Omit<Issue, 'kind'> & { projectId: Id; typeId: Id | undefined; subtask: boolean }
 type ChoiceInput = { boardIds?: Selection['boardIds']; activeSprintId?: Id }
 
@@ -171,6 +173,16 @@ function projectTypeKey(value: unknown): string | undefined {
     /^[a-z][a-z0-9_-]*$/i.exec(key)?.[0])?.toLowerCase()
 }
 
+function rejectProjectConflict(row: Row, source: 'board' | 'issue'): void {
+  const type = projectTypeKey(row.projectTypeKey)
+  if (type !== undefined && type !== 'software') incomplete(source + '-project-type-unexpected')
+  const styleValue = record(row.style)?.key ?? row.style
+  const style = typeof styleValue === 'string' ? styleValue.toLowerCase().trim().replace(/[ _]/g, '-') : undefined
+  if (style === 'next-gen' || style === 'nextgen' || style === 'team-managed') {
+    incomplete(source + '-project-style-non-classic')
+  }
+}
+
 async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence = {}): Promise<BoardScope> {
   const values = await readOffsetPages(read, agile + '/board/' + board.id + '/project/full', {}, true)
   if (values.length === 0) incomplete('board-projects-absent')
@@ -179,17 +191,16 @@ async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence =
     const id = readId(row?.id)
     if (!row || !id) incomplete('response-invalid')
 
-    const type = projectTypeKey(row.projectTypeKey)
-    if (type !== undefined && type !== 'software') incomplete('board-project-type-unexpected')
-    const styleValue = record(row.style)?.key ?? row.style
-    const style = typeof styleValue === 'string' ? styleValue.toLowerCase().trim().replace(/[ _]/g, '-') : undefined
-    if (style === 'next-gen' || style === 'nextgen' || style === 'team-managed') incomplete('board-project-style-non-classic')
-
+    rejectProjectConflict(row, 'board')
     const unresolved: ProjectShapeReason[] = []
+    const style = typeof row.style === 'string' ? row.style.toLowerCase() : undefined
     if (style !== 'classic') {
-      unresolved.push(row.style == null || style === '' ? 'board-project-style-missing' : 'board-project-style-unrecognized')
+      unresolved.push(row.style == null || style?.trim() === '' ? 'board-project-style-missing' : 'board-project-style-unrecognized')
     }
-    if (row.projectTypeKey !== undefined && type === undefined) unresolved.push('board-project-type-unrecognized')
+    if (row.projectTypeKey !== undefined && row.projectTypeKey !== 'software' &&
+        row.projectTypeKey !== "ProjectTypeKey{key='software'}") {
+      unresolved.push('board-project-type-unrecognized')
+    }
     if (unresolved.length > 0) {
       if (values.length !== 1 || !evidence.companyManagedSoftwareVerified?.({ boardId: board.id, projectId: id })) {
         incomplete(unresolved[0])
@@ -203,16 +214,19 @@ async function boardScope(read: Read, board: Choice, evidence: TrustedEvidence =
   return { ...board, projectIds: [...uniqueById(projects).keys()].sort() }
 }
 
-function readColumns(value: unknown): readonly (readonly Id[])[] {
+function readColumns(value: unknown): ColumnMapping {
   const columns = record(value)?.columns
   if (!Array.isArray(columns) || columns.length === 0) incomplete('mapping-invalid')
 
   const seen = new Set<Id>()
-  return columns.map((column, index) => {
-    const statuses = record(column)?.statuses
+  const columnNames: (string | null)[] = []
+  const mappings = columns.map((column, index) => {
+    const row = record(column)
+    const statuses = row?.statuses
     if (!Array.isArray(statuses) || (index === columns.length - 1 && statuses.length === 0)) {
       incomplete('mapping-invalid')
     }
+    columnNames.push(typeof row?.name === 'string' ? row.name : null)
     return statuses.map((status) => {
       const id = readId(record(status)?.id)
       if (!id || seen.has(id)) incomplete('mapping-invalid')
@@ -220,6 +234,7 @@ function readColumns(value: unknown): readonly (readonly Id[])[] {
       return id
     }).sort()
   })
+  return { columns: mappings, columnNames }
 }
 
 async function readBoard(read: Read, boardId: Id, evidence?: TrustedEvidence): Promise<ConfiguredBoard> {
@@ -234,14 +249,14 @@ async function readBoard(read: Read, boardId: Id, evidence?: TrustedEvidence): P
 
   const filterId = readId(record(config.filter)?.id)
   if (!filterId) incomplete('board-filter-missing')
-  const columns = readColumns(config.columnConfig)
+  const mapping = readColumns(config.columnConfig)
   const [scope, filter] = await Promise.all([boardScope(read, choice, evidence), read('/rest/api/3/filter/' + filterId)])
   const filterRow = record(filter)
   if (readId(filterRow?.id) !== filterId || typeof filterRow?.jql !== 'string' || !filterRow.jql.trim()) {
     incomplete('response-invalid')
   }
 
-  return { ...scope, filterId, columns, jql: filterRow.jql }
+  return { ...scope, filterId, ...mapping, jql: filterRow.jql }
 }
 
 async function discoverBoards(read: Read): Promise<Choice[]> {
@@ -266,12 +281,13 @@ async function discoverBoards(read: Read): Promise<Choice[]> {
   return boards
 }
 
-function readSprint(value: unknown): Sprint {
+function readSprint(value: unknown): ListedSprint {
   const choice = readChoice(value)
   const row = record(value)
   const state = row?.state
   const originBoardId = readId(row?.originBoardId)
-  if (!originBoardId || (state !== 'active' && state !== 'future' && state !== 'closed')) incomplete('response-invalid')
+  if ((row?.originBoardId !== undefined && !originBoardId) ||
+      (state !== 'active' && state !== 'future' && state !== 'closed')) incomplete('response-invalid')
   return { ...choice, state, originBoardId }
 }
 
@@ -279,25 +295,37 @@ function sameSprint(first: Sprint, second: Sprint): boolean {
   return first.id === second.id && first.state === second.state && first.originBoardId === second.originBoardId
 }
 
-async function sprintById(read: Read, id: Id): Promise<Sprint> {
-  const sprint = readSprint(await read(agile + '/sprint/' + id))
-  if (sprint.id !== id) incomplete('response-invalid')
-  return sprint
+function compatibleListedSprints(first: ListedSprint, second: ListedSprint): boolean {
+  return first.id === second.id && first.state === second.state &&
+    (first.originBoardId === undefined || second.originBoardId === undefined || first.originBoardId === second.originBoardId)
 }
 
-async function sharedSprints(read: Read, [first, second]: Pair<Id>): Promise<Map<Id, Sprint>> {
+async function sprintById(read: Read, id: Id): Promise<Sprint> {
+  const sprint = readSprint(await read(agile + '/sprint/' + id))
+  if (sprint.id !== id || sprint.originBoardId === undefined) incomplete('response-invalid')
+  return { ...sprint, originBoardId: sprint.originBoardId }
+}
+
+async function sharedSprints(read: Read, [first, second]: Pair<Id>): Promise<Map<Id, ListedSprint>> {
   const forBoard = async (id: Id) => uniqueById(
     (await readOffsetPages(read, agile + '/board/' + id + '/sprint', { state: 'active,future' })).map(readSprint),
   )
   const [firstSprints, secondSprints] = await Promise.all([forBoard(first), forBoard(second)])
-  const shared = new Map<Id, Sprint>()
+  const shared = new Map<Id, ListedSprint>()
   for (const sprint of firstSprints.values()) {
     const other = secondSprints.get(sprint.id)
     if (!other) continue
-    if (!sameSprint(sprint, other) || sprint.state === 'closed') stale()
-    shared.set(sprint.id, sprint)
+    if (!compatibleListedSprints(sprint, other) || sprint.state === 'closed') stale()
+    shared.set(sprint.id, { ...sprint, originBoardId: sprint.originBoardId ?? other.originBoardId })
   }
   return shared
+}
+
+async function verifyListedSprint(read: Read, listed: ListedSprint): Promise<Sprint> {
+  if (listed.originBoardId !== undefined) return { ...listed, originBoardId: listed.originBoardId }
+  const direct = await sprintById(read, listed.id)
+  if (!compatibleListedSprints(listed, direct)) stale()
+  return direct
 }
 
 function asChoice({ id, label }: Choice): Choice {
@@ -326,10 +354,14 @@ export async function listChoices(get: JiraGet, input: ChoiceInput, evidence: Tr
     activeSprints.push(...[...sprints.values()].filter((sprint) => sprint.state === 'active').map(asChoice))
     if (!activeSprintId) return { state: 'ready', boards, activeSprints, futureSprints }
 
-    const activeSprint = sprints.get(activeSprintId)
-    if (activeSprint?.state !== 'active') incomplete('active-sprint-unverified')
-    for (const destinationSprint of sprints.values()) {
-      if (destinationSprint.state === 'future' && await proves(evidence.destinationEligible, {
+    const listedActive = sprints.get(activeSprintId)
+    if (listedActive?.state !== 'active') incomplete('active-sprint-unverified')
+    if (!evidence.destinationEligible) incomplete('destination-unverified')
+    const activeSprint = await verifyListedSprint(read, listedActive)
+    for (const listedDestination of sprints.values()) {
+      if (listedDestination.state !== 'future') continue
+      const destinationSprint = await verifyListedSprint(read, listedDestination)
+      if (await proves(evidence.destinationEligible, {
         activeSprint, destinationSprint, boards: [firstBoard, secondBoard],
       })) {
         futureSprints.push(asChoice(destinationSprint))
@@ -343,12 +375,13 @@ export async function listChoices(get: JiraGet, input: ChoiceInput, evidence: Tr
   }
 }
 
-function readIssue(value: unknown, sprintId: Id): ReadIssue {
+function readIssue(value: unknown, sprintId: Id, verifiedFixtureProject: (id: Id) => boolean): ReadIssue {
   const row = record(value)
   const fields = record(row?.fields)
   const status = record(fields?.status)
   const id = readId(row?.id)
-  const projectId = readId(record(fields?.project)?.id)
+  const project = record(fields?.project)
+  const projectId = readId(project?.id)
   const statusId = readId(status?.id)
   const issueType = record(fields?.issuetype)
   const subtask = issueType?.subtask
@@ -359,6 +392,7 @@ function readIssue(value: unknown, sprintId: Id): ReadIssue {
     incomplete('response-invalid')
   }
   if (observedSprintId !== sprintId || sprint.state !== 'active') stale()
+  if (project && verifiedFixtureProject(projectId)) rejectProjectConflict(project, 'issue')
 
   const subtasks = fields.subtasks
   if (subtasks !== undefined && (!Array.isArray(subtasks) ||
@@ -376,7 +410,9 @@ function readIssue(value: unknown, sprintId: Id): ReadIssue {
   }
 }
 
-async function readIssues(read: Read, path: string, sprintId: Id, visible: Set<Id>): Promise<Map<Id, ReadIssue>> {
+async function readIssues(
+  read: Read, path: string, sprintId: Id, visible: Set<Id>, verifiedFixtureProject: (id: Id) => boolean,
+): Promise<Map<Id, ReadIssue>> {
   const issues = new Map<Id, ReadIssue>()
   const tokens = new Set<string>()
   let nextPageToken: string | undefined
@@ -400,7 +436,7 @@ async function readIssues(read: Read, path: string, sprintId: Id, visible: Set<I
     }
 
     for (const value of page.issues) {
-      const issue = readIssue(value, sprintId)
+      const issue = readIssue(value, sprintId, verifiedFixtureProject)
       visible.add(issue.id)
       if (visible.size > maxVisibleIssues) incomplete('issue-limit')
       if (issues.has(issue.id)) incomplete('pagination-invalid')
@@ -426,13 +462,13 @@ async function classifyIssueTypes(read: Read, sprintIssues: ReadIssue[]): Promis
   return issues
 }
 
-function matchesListedSprint(sprint: Sprint, sprints: Map<Id, Sprint>): boolean {
+function matchesListedSprint(sprint: Sprint, sprints: Map<Id, ListedSprint>): boolean {
   const listed = sprints.get(sprint.id)
-  return listed !== undefined && sameSprint(sprint, listed)
+  return listed !== undefined && compatibleListedSprints(sprint, listed)
 }
 
-function boardInputs(board: ConfiguredBoard) {
-  return { filterId: board.filterId, jql: board.jql, projectIds: board.projectIds, columns: board.columns }
+function boardInputs({ filterId, jql, projectIds, columns, columnNames }: ConfiguredBoard) {
+  return { filterId, jql, projectIds, columns, columnNames }
 }
 
 export async function capturePreview(get: JiraGet, selection: Selection, evidence: TrustedEvidence = {}): Promise<CaptureResult> {
@@ -452,21 +488,23 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     if (activeSprint.state !== 'active') stale()
     const sharedActive = sprints.get(activeSprintId)
     if (!sharedActive) incomplete('active-sprint-unverified')
-    if (!sameSprint(activeSprint, sharedActive)) stale()
+    if (!compatibleListedSprints(activeSprint, sharedActive)) stale()
     if (!sameValues(firstBoard.columns, secondBoard.columns)) incomplete('mapping-mismatch')
 
     const sharedDestination = sprints.get(destinationSprintId)
     const boards: Pair<ConfiguredBoard> = [firstBoard, secondBoard]
-    if (!sharedDestination || destinationSprint.state !== 'future' || !sameSprint(destinationSprint, sharedDestination)) {
+    if (!sharedDestination || destinationSprint.state !== 'future' || !compatibleListedSprints(destinationSprint, sharedDestination)) {
       incomplete('destination-unverified')
     }
 
     const visible = new Set<Id>()
+    const verifiedFixtureProject = (projectId: Id) =>
+      boards.some(({ id }) => evidence.companyManagedSoftwareVerified?.({ boardId: id, projectId }) === true)
     const sprintIssuePath = '/sprint/' + activeSprintId + '/issue'
-    const sprintIssues = await readIssues(read, software + sprintIssuePath, activeSprintId, visible)
+    const sprintIssues = await readIssues(read, software + sprintIssuePath, activeSprintId, visible, verifiedFixtureProject)
     const boardIssues: Pair<Map<Id, ReadIssue>> = [
-      await readIssues(read, software + '/board/' + first + sprintIssuePath, activeSprintId, visible),
-      await readIssues(read, software + '/board/' + second + sprintIssuePath, activeSprintId, visible),
+      await readIssues(read, software + '/board/' + first + sprintIssuePath, activeSprintId, visible, verifiedFixtureProject),
+      await readIssues(read, software + '/board/' + second + sprintIssuePath, activeSprintId, visible, verifiedFixtureProject),
     ]
 
     const issues = await classifyIssueTypes(read, [...sprintIssues.values()])

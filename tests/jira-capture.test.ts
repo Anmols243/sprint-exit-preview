@@ -246,16 +246,21 @@ const siteBSelection = { boardIds: ['181', '180'], activeSprintId: '5208', desti
 const siteBProject = { id: 10202, key: 'SXB', name: 'Disposable fixture', projectTypeKey: "ProjectTypeKey{key='software'}" }
 const mobilePath = '/rest/agile/1.0/board/181'
 const mobileIssuesPath = '/rest/software/1.0/board/181/sprint/5208/issue'
+const siteBColumns = [
+  { name: 'To Do', statuses: [{ id: '10' }] },
+  { name: 'In Progress', statuses: [{ id: '20' }] },
+  { name: 'Done', statuses: [{ id: '30' }] },
+]
 
 function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
   boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
-}) {
-  const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId: 180 }
-  const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId: 180 }
+}, { issueProject = {}, originBoardId = 180 }: { issueProject?: Record<string, string>; originBoardId?: number } = {}) {
+  const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId }
+  const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId }
   const issues = [[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']].map(([id, key]) => ({
     id, key, fields: {
-      sprint: activeSprint, issuetype: { id: '90', subtask: false }, project: { id: '10202' },
-      status: { id: '10', name: 'To Do' }, subtasks: [],
+      sprint: activeSprint, issuetype: { id: '90', subtask: false }, project: { id: '10202', ...issueProject },
+      status: key === 'SXB-3' ? { id: '30', name: 'Done' } : { id: '10', name: 'To Do' }, subtasks: [],
     },
   }))
   const issuePage = (selectedIssues: typeof issues) => ({ issues: selectedIssues, isLast: true })
@@ -271,9 +276,14 @@ function siteBFixture(overrides: Record<string, { body?: unknown; status?: numbe
       [path + '/sprint', { startAt: 0, isLast: true, values: [activeSprint, futureSprint] }],
       [path + '/configuration', {
         id: Number(id), type: 'scrum', filter: { id: filterId },
-        columnConfig: { columns: [{ statuses: [{ id: '10' }] }, { statuses: [{ id: '20' }] }] },
+        columnConfig: { columns: siteBColumns },
       }],
-      ['/rest/api/3/filter/' + filterId, { id: filterId, jql: 'project = SXB ORDER BY Rank ASC' }],
+      ['/rest/api/3/filter/' + filterId, {
+        id: filterId,
+        jql: id === '181'
+          ? 'project = SXB AND labels = sprint-exit-mobile ORDER BY Rank ASC'
+          : 'project = SXB ORDER BY Rank ASC',
+      }],
       ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === '181' ? [issues[0], issues[2]] : issues)],
     ] as const
   })
@@ -337,6 +347,99 @@ it('withholds the destination on another site even when Jira confirms company-ma
   expect(await siteBReport(siteBSelection, 'ari:cloud:jira::site/different-cloud')).toMatchObject({
     summary: { state: 'incomplete', reasons: ['destination-unverified'] }, diagnostics: [],
   })
+})
+
+it.each([
+  [{ key: 'software' }, 'CLASSIC', 'board-project-type-unrecognized'],
+  ['SOFTWARE', 'CLASSIC', 'board-project-type-unrecognized'],
+  ['software', { key: 'classic' }, 'board-project-style-unrecognized'],
+] as const)('keeps new project response shapes scoped to Site B %j', async (projectTypeKey, style, reason) => {
+  const body = [{ ...siteBProject, projectTypeKey, style }]
+  siteBFixture({ [mobilePath + '/project/full']: { body }, '/rest/agile/1.0/board/180/project/full': { body } })
+  expect(await siteBReport(siteBSelection, 'ari:cloud:jira::site/different-cloud')).toMatchObject({
+    summary: { state: 'incomplete', reasons: [reason] },
+  })
+})
+
+it.each([
+  [51, 'project = SXB ORDER BY Rank ASC'],
+  [51, 'project = SXB AND (labels = sprint-exit-mobile OR labels = another-label) ORDER BY Rank ASC'],
+  [51, 'project = SXB AND labels = sprint-exit-mobile ORDER BY Rank DESC'],
+  [51, 'project = SXB AND labels = sprint-exit-mobile ORDER BY rank ASC'],
+  [52, 'project = SXB AND labels = sprint-exit-mobile ORDER BY Rank ASC'],
+] as const)('withholds the destination after a saved filter changes for board filter %d', async (id, jql) => {
+  siteBFixture({ ['/rest/api/3/filter/' + id]: { body: { id, jql } } })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
+})
+
+it('withholds the destination when both boards swap status IDs while retaining column names', async () => {
+  const columns = [
+    { ...siteBColumns[0], statuses: siteBColumns[2].statuses },
+    siteBColumns[1],
+    { ...siteBColumns[2], statuses: siteBColumns[0].statuses },
+  ]
+  const config = (id: number, filterId: number) => ({ id, type: 'scrum', filter: { id: filterId }, columnConfig: { columns } })
+  siteBFixture({
+    [mobilePath + '/configuration']: { body: config(181, 51) },
+    '/rest/agile/1.0/board/180/configuration': { body: config(180, 52) },
+  })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
+})
+
+it('accepts harmless JQL formatting changes to the same predicates', async () => {
+  siteBFixture({
+    '/rest/api/3/filter/51': { body: {
+      id: 51, jql: ' LABELS="sprint-exit-mobile" and   PROJECT = \'SXB\'\norder  by   "Rank"   asc ',
+    } },
+  })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'ready' } })
+})
+
+it.each([
+  { change: 'removed column', columns: [siteBColumns[0], siteBColumns[2]] },
+  { change: 'renamed column', columns: [siteBColumns[0], { ...siteBColumns[1], name: 'Review' }, siteBColumns[2]] },
+  { change: 'extra status', columns: [siteBColumns[0], { ...siteBColumns[1], statuses: [{ id: '20' }, { id: '21' }] }, siteBColumns[2]] },
+])('withholds the destination after both boards change the mapping with a $change', async ({ columns }) => {
+  const config = (id: number, filterId: number) => ({ id, type: 'scrum', filter: { id: filterId }, columnConfig: { columns } })
+  siteBFixture({
+    [mobilePath + '/configuration']: { body: config(181, 51) },
+    '/rest/agile/1.0/board/180/configuration': { body: config(180, 52) },
+  })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
+})
+
+it.each([
+  [{ style: 'next-gen' }, 'issue-project-style-non-classic'],
+  [{ projectTypeKey: 'business' }, 'issue-project-type-unexpected'],
+] as const)('rejects explicitly contradictory project evidence from an issue %j', async (project, reason) => {
+  siteBFixture({}, siteBSelection, { issueProject: project })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: [reason] } })
+})
+
+it('uses the direct sprint origin when board sprint rows omit it', async () => {
+  const body = { startAt: 0, isLast: true, values: [
+    { id: 5208, name: 'Shared active', state: 'active' },
+    { id: 5209, name: 'Shared future', state: 'future' },
+  ] }
+  siteBFixture({ [mobilePath + '/sprint']: { body }, '/rest/agile/1.0/board/180/sprint': { body } })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'ready' } })
+})
+
+it('withholds fixture eligibility if both sprint origins are on another board', async () => {
+  siteBFixture({}, siteBSelection, { originBoardId: 181 })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
+})
+
+it('rejects a conflicting sprint origin when the other board row omits it', async () => {
+  const body = (originBoardId?: number) => ({ startAt: 0, isLast: true, values: [
+    { id: 5208, name: 'Shared active', state: 'active', originBoardId: 180 },
+    { id: 5209, name: 'Shared future', state: 'future', originBoardId },
+  ] })
+  siteBFixture({
+    [mobilePath + '/sprint']: { body: body() },
+    '/rest/agile/1.0/board/180/sprint': { body: body(181) },
+  })
+  expect(await siteBReport()).toMatchObject({ summary: { state: 'incomplete', reasons: ['destination-unverified'] } })
 })
 
 it.each([
