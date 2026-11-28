@@ -10,7 +10,7 @@ Anmol reported these results from Site B development v4.2.0 at `2cf8728`, using 
 | --- | --- | --- | --- |
 | Happy path | Mobile `181`, All Engineering `180`, future `5209` | Ready with changed rows followed by all visible rows | Passed. Locked preview `d299f520`. |
 | Zero differences | Add `sprint-exit-mobile` to SXB-2 so both boards see all three issues | Ready with no changed rows and locking available | Passed on retest. "No visible issue changes destination." Lock `b50b6dd2` and its reopen both retained the zero result. |
-| Stale input | Change Jira inputs after review and then lock the original review | Refuse the lock and display "Stale preview" when the supported, caller-verified inputs differ | Lock was refused and nothing was saved. v4.2.0 showed a generic Incomplete message. The resolver and UI regressions cover the fix. Live wording retest pending. |
+| Stale input | Change Jira inputs after review and then lock the original review | Refuse the lock and display "Stale preview" when the supported, caller-verified inputs differ | Lock was refused and nothing was saved. v4.2.0 showed a generic Incomplete message. Anmol reported that the live stale-warning retest passed on Site B development v4.3.0 on 2026-11-28. |
 | Permission loss | Reopen with reduced access, then restore it | Suppress saved details while access is denied | Passed. Reopen returned Unavailable with no keys or counts. Restored access returned Fresh on reopen `f2fda2b7`. |
 
 The fixture was restored. Sprint `5208` remained active and no sprint was closed during this exercise.
@@ -21,24 +21,29 @@ To retest the stale warning, review the original fixture, then move SXB-1 from T
 
 Reuse the disposable company-managed Scrum project `SXB` (ID `10202`) and its Scrum boards, SXB All Engineering (`180`) and SXB Mobile (`181`). Keep the shared filters `project = SXB ORDER BY Rank ASC` and `project = SXB AND labels = sprint-exit-mobile ORDER BY Rank ASC`, respectively. Keep identical To Do, In Progress, and Done status mappings in that order. Reuse the licensed non-admin SXB Member with access to both shared filters.
 
-1. Create **SXB Gate Broad Active** and **SXB Gate Broad Next** on All Engineering. Use new sprint IDs. Start Gate Broad Active when Jira permits it and leave Gate Broad Next in Future.
-2. Create three new standard Tasks with no subtasks in Gate Broad Active. Create the fourth Task in Gate Broad Next only. Record the actual keys and numeric issue IDs.
+Anmol set up this fixture on 2026-11-28 in **7m26s**. **SXB Gate Broad Active** (`5210`) was active from 28 Nov to 12 Dec 2026. **SXB Gate Broad Next** (`5211`) was future. The site-level parallel sprints setting in Jira Software was enabled to start `5210` alongside `5208`.
 
-| Issue summary | Sprint | Status | Label | Expected on Mobile |
+| Jira issue | Issue ID | Sprint | Status | Label |
 | --- | --- | --- | --- | --- |
-| Gate Broad Mobile unfinished | Gate Broad Active | To Do | `sprint-exit-mobile` | Yes |
-| Gate Broad API unfinished | Gate Broad Active | To Do | none | No |
-| Gate Broad Mobile done | Gate Broad Active | Done | `sprint-exit-mobile` | Yes |
-| Gate Broad Future anchor | Gate Broad Next | To Do | `sprint-exit-mobile` | Yes |
+| SXB-5 | `66404` | `5210` | To Do | `sprint-exit-mobile` |
+| SXB-6 | `66405` | `5210` | To Do | None |
+| SXB-7 | `66406` | `5210` | Done | `sprint-exit-mobile` |
+| SXB-8 (anchor) | `66407` | `5211` | To Do | `sprint-exit-mobile` |
 
-3. As the sprint operator, open the native Complete Sprint dialog for Gate Broad Active on each board. Verify that the exact Gate Broad Next ID is selectable in both and cancel both dialogs. Record those observations and the two sprint IDs before registration.
-4. Register the observed pair and the three active issue IDs in role order using the Forge development runtime variable `SITE_B_SECOND_FIXTURE`. Substitute the actual Jira IDs for the five uppercase placeholders in this command. Deploy the development comparison handler afterward. [Forge variable deployment reference](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/)
+All Engineering showed SXB-5, SXB-6, and SXB-7 in `5210`. Mobile showed SXB-5 and SXB-7. Both native Complete Sprint dialogs offered **SXB Gate Broad Next** for sprint `5210` and were cancelled.
+
+| Closing board | Native dialog destination options in order |
+| --- | --- |
+| All Engineering (`180`) | SXB Sprint 1, SXB Shared Next, SXB Gate Broad Next, New sprint, Backlog |
+| Mobile (`181`) | SXB Shared Next, SXB Gate Broad Next, New sprint, Backlog |
+
+Register the exact pair and active issue IDs in the order active sprint, future sprint, Mobile unfinished, API unfinished, Mobile done. Apply it with a development deploy of the comparison handler. [Forge variable deployment reference](https://developer.atlassian.com/platform/forge/cli-reference/variables-set/)
 
 ~~~powershell
-forge.cmd variables set --environment development SITE_B_SECOND_FIXTURE 'ACTIVE_ID:FUTURE_ID:MOBILE_UNFINISHED_ID:API_UNFINISHED_ID:MOBILE_DONE_ID'
+forge.cmd variables set --environment development SITE_B_SECOND_FIXTURE '5210:5211:66404:66405:66406'
 ~~~
 
-5. As the licensed caller in **Task 5 Comparison**, select Mobile `181`, All Engineering `180`, and the newly registered pair. Verify both boards include the labeled active Tasks, only All Engineering includes the API Task, and the future anchor is absent from the active results. Expect Ready with the API Task as the only changed row. Lock and record the prediction before the separate native gate. The second fixture's Jira IDs and live results are pending.
+Forge development v4.4.0 deployed with this registration. As the licensed caller in **Task 5 Comparison**, select Mobile `181`, All Engineering `180`, active sprint `5210`, and future sprint `5211`. Expect Ready with SXB-6 as the only changed row and SXB-8 outside the active result. Record the live Ready result and lock before the separate native gate.
 
 The development resolver checks the actual board filters, column mappings, sprint origins and states, statuses, and exact issue membership. A caller cannot register a pair through the UI. Without a valid registration, the second pair is unavailable for review. The original `5208` / `5209` fixture remains available for the Mobile gate and the zero-difference retest.
 

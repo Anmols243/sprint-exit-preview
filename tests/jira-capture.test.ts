@@ -742,10 +742,10 @@ it('reports a reviewed status change as stale at lock without saving an unverifi
   expect(kvs.set).not.toHaveBeenCalled()
 })
 
-const secondSelection = { ...siteBSelection, activeSprintId: '5308', destinationSprintId: '5309' }
-const secondFixtureIssues = [[75021, 'SXB-5'], [75023, 'SXB-6'], [75028, 'SXB-7']] as const
+const secondSelection = { ...siteBSelection, activeSprintId: '5210', destinationSprintId: '5211' }
+const secondFixtureIssues = [[66404, 'SXB-5'], [66405, 'SXB-6'], [66406, 'SXB-7']] as const
 const secondFixtureVariable = 'SITE_B_SECOND_FIXTURE'
-const secondFixtureRegistration = '5308:5309:75021:75023:75028'
+const secondFixtureRegistration = '5210:5211:66404:66405:66406'
 
 it('offers only the registered second pair for its active sprint and can review and lock it', async () => {
   const boards = ['181', '180'].map(id => ({ id, name: 'Fixture board ' + id, type: 'scrum' }))
@@ -756,13 +756,13 @@ it('offers only the registered second pair for its active sprint and can review 
   vi.stubEnv(secondFixtureVariable, secondFixtureRegistration)
   try {
     expect(await callSiteBPreview('listChoices', { boardIds: secondSelection.boardIds })).toMatchObject({
-      state: 'ready', activeSprints: [{ id: '5308' }], futureSprints: [],
+      state: 'ready', activeSprints: [{ id: '5210' }], futureSprints: [],
     })
     expect(await callSiteBPreview('listChoices', {
       boardIds: secondSelection.boardIds, activeSprintId: secondSelection.activeSprintId,
-    })).toMatchObject({ state: 'ready', futureSprints: [{ id: '5309' }] })
+    })).toMatchObject({ state: 'ready', futureSprints: [{ id: '5211' }] })
     const reviewed = await callSiteBPreview('review', secondSelection) as ReviewReply
-    expect(reviewed).toMatchObject({ state: 'ready', prediction: { changedIds: ['75023'], unresolvedIds: [] } })
+    expect(reviewed).toMatchObject({ state: 'ready', prediction: { changedIds: ['66405'], unresolvedIds: [] } })
     if (reviewed.state !== 'ready') throw new Error('Second fixture must be ready')
     expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: reviewed.reviewedHash }))
       .toMatchObject({ state: 'locked' })
@@ -776,10 +776,10 @@ it.each([
   ['denied board configuration', { [mobilePath + '/configuration']: { status: 404 } }, secondFixtureIssues,
     { state: 'incomplete', reasons: ['route-denied'] }, { state: 'incomplete', reasons: ['route-denied'] }],
   ['HTTP 200 empty Mobile intersection', {
-    ['/rest/software/1.0/board/181/sprint/5308/issue']: { body: { isLast: true, issues: [] } },
+    ['/rest/software/1.0/board/181/sprint/5210/issue']: { body: { isLast: true, issues: [] } },
   }, secondFixtureIssues, { state: 'incomplete', reasons: ['membership-unverified'] },
     { state: 'incomplete', reasons: ['membership-unverified'] }],
-  ['unexpected sprint member', {}, [[75021, 'SXB-5'], [75025, 'SXB-8'], [75028, 'SXB-7']],
+  ['unexpected sprint member', {}, [[66404, 'SXB-5'], [66407, 'SXB-8'], [66406, 'SXB-7']],
     { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, { state: 'stale', reason: 'inputs-changed' }],
 ] as const)('withholds all second-fixture preview details for %s',
   async (_label, overrides, issueIdentities, expectedReview, expectedLock) => {
@@ -801,7 +801,7 @@ it.each([
   },
 )
 
-it.each([undefined, '5308:5209:75021:75023:75028', '5308:5309:75021:75021:75028'])(
+it.each([undefined, '5210:5209:66404:66405:66406', '5210:5211:66404:66404:66406'])(
   'refuses the second fixture without valid server registration (%s)',
   async (registration) => {
     vi.stubEnv(secondFixtureVariable, registration)
