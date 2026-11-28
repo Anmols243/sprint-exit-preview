@@ -72,7 +72,9 @@ function hasFixtureMembership(capture: Capture): boolean {
     return ids.length === expected.length && expected.every((key) => keys.has(key))
   }
   return matches([...keyById.keys()], broadKeys) &&
-    capture.boards.every(({ id, memberIds }) => matches(memberIds, id === mobileBoardId ? mobileKeys : broadKeys))
+    capture.boards.every(({ id, memberIds }) =>
+      matches(memberIds, broadKeys) || (id === mobileBoardId && matches(memberIds, mobileKeys)),
+    )
 }
 
 function matchesFixtureStatuses({ boards: [board], issues }: Capture): boolean {

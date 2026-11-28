@@ -1,3 +1,4 @@
+import { toPreviewView, type ReviewReply } from '../src/frontend/preview-view'
 import { NeedsAuthenticationError } from '@forge/api'
 import { kvs } from '@forge/kvs'
 import { expect, it, vi } from 'vitest'
@@ -280,8 +281,8 @@ const siteBColumns = [
 
 function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
   boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
-}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'] }: {
-  issueProject?: Record<string, string>; originBoardId?: number; doneKeys?: readonly string[]
+}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'], allIssuesOnMobile = false }: {
+  issueProject?: Record<string, string>; originBoardId?: number; doneKeys?: readonly string[]; allIssuesOnMobile?: boolean
 } = {}) {
   const activeSprint = { id: Number(selected.activeSprintId), name: 'Shared active', state: 'active', originBoardId }
   const futureSprint = { id: Number(selected.destinationSprintId), name: 'Shared future', state: 'future', originBoardId }
@@ -312,7 +313,7 @@ function siteBFixture(overrides: Record<string, { body?: unknown; status?: numbe
           ? 'project = SXB AND labels = sprint-exit-mobile ORDER BY Rank ASC'
           : 'project = SXB ORDER BY Rank ASC',
       }],
-      ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === '181' ? [issues[0], issues[2]] : issues)],
+      ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === '181' && !allIssuesOnMobile ? [issues[0], issues[2]] : issues)],
     ] as const
   })
   const responses = new Map<string, unknown>([
@@ -716,4 +717,13 @@ it('keeps the regular resolver fail-closed for Site B even in a development envi
   expect(await handler({ context: {}, call: { functionKey: 'review', payload: siteBSelection } }, {
     installContext: siteBInstall, principal: { accountId: 'fixture-caller' },
   })).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+})
+
+it('reviews verified full membership as Ready with zero changes and can lock', async () => {
+  siteBFixture({}, siteBSelection, { allIssuesOnMobile: true })
+  const reply = await callSiteBPreview('review') as ReviewReply
+  expect(reply, JSON.stringify(reply)).toMatchObject({ state: 'ready', prediction: { changedIds: [] } })
+  const view = toPreviewView(reply)
+  expect(view).toMatchObject({ state: 'ready', changedRows: [], canLock: true })
+  expect(view.allRows.map(row => row.issue.key)).toEqual(['SXB-1', 'SXB-2', 'SXB-3'])
 })
