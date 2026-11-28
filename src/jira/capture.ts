@@ -432,8 +432,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
 
     const sharedDestination = sprints.get(destinationSprintId)
     const boards: Pair<ConfiguredBoard> = [firstBoard, secondBoard]
-    if (!sharedDestination || destinationSprint.state !== 'future' || !sameSprint(destinationSprint, sharedDestination) ||
-        !(await proves(evidence.destinationEligible, { activeSprint, destinationSprint, boards }))) {
+    if (!sharedDestination || destinationSprint.state !== 'future' || !sameSprint(destinationSprint, sharedDestination)) {
       incomplete('destination-unverified')
     }
 
@@ -449,6 +448,8 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const membershipVerified = await Promise.all(boards.map((board, index) =>
       boardIssues[index].size > 0 || proves(evidence.emptyMembershipVerified, { activeSprint, board }),
     ))
+
+    const destinationVerified = await proves(evidence.destinationEligible, { activeSprint, destinationSprint, boards })
 
     const [finalActive, finalDestination, finalFirst, finalSecond, finalSprints] = await Promise.all([
       sprintById(read, activeSprintId), sprintById(read, destinationSprintId),
@@ -479,6 +480,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     const capturedBoards: Pair<BoardEvidence> = [
       toBoardEvidence(finalFirst, boardIssues[0]), toBoardEvidence(finalSecond, boardIssues[1]),
     ]
+    if (!destinationVerified) incomplete('destination-unverified')
     return {
       state: 'ready',
       capture: {
@@ -489,6 +491,9 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
       },
     }
   } catch (error) {
-    return failure(error)
+    const result = failure(error)
+    return result.state === 'unavailable' && result.reason === 'access'
+      ? { state: 'incomplete', reasons: ['route-denied'] }
+      : result
   }
 }

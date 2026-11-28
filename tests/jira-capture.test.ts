@@ -1,6 +1,7 @@
 import { NeedsAuthenticationError } from '@forge/api'
 import { expect, it, vi } from 'vitest'
 import { handler } from '../src/index'
+import { handler as validationHandler } from '../src/site-b-validation'
 import { capturePreview, listChoices } from '../src/jira/capture'
 import { jiraGetAsCaller } from '../src/jira/transport'
 import { jira, selection, trustedEvidence } from './fixtures/shared-sprint'
@@ -12,7 +13,7 @@ vi.mock(import('@forge/api'), async (importOriginal) => {
 })
 
 it.each([
-  ['page-two-403', { state: 'unavailable', reason: 'access' }],
+  ['page-two-403', { state: 'incomplete', reasons: ['route-denied'] }],
   ['page-two-500', { state: 'incomplete', reasons: ['page-failed'] }],
   ['ambiguous-empty-board', { state: 'incomplete', reasons: ['membership-unverified'] }],
   ['verified-empty-board', { state: 'ready', capture: { boards: [{ memberIds: [] }, {}] } }],
@@ -29,8 +30,8 @@ it.each([
   ['team-managed', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
   ['missing-project-style', { state: 'incomplete', reasons: ['board-scope-unverified'] }],
   ['duplicate-mapping', { state: 'incomplete', reasons: ['mapping-invalid'] }],
-  ['denied-board', { state: 'unavailable', reason: 'access' }],
-  ['issue-type-metadata-denied', { state: 'unavailable', reason: 'access' }],
+  ['denied-board', { state: 'incomplete', reasons: ['route-denied'] }],
+  ['issue-type-metadata-denied', { state: 'incomplete', reasons: ['route-denied'] }],
   ['throws', { state: 'incomplete', reasons: ['page-failed'] }],
 ] as const)('handles %s', async (scenario, expected) => {
   const result = await capturePreview(jira(scenario), selection, trustedEvidence(scenario))
@@ -211,4 +212,29 @@ it('rechecks the filter after receiving trusted proof of an empty board', async 
   }, selection, evidence)
 
   expect(result).toEqual({ state: 'stale', reason: 'inputs-changed' })
+})
+
+it('keeps a permission-filtered empty board response incomplete without trusted proof', async () => {
+  const calls: Parameters<typeof jira>[1] = []
+  const result = await capturePreview(jira('ambiguous-empty-board', calls), selection)
+  expect(calls.map(([path]) => path)).toContain('/rest/software/1.0/board/21/sprint/107/issue')
+  expect(result).toEqual({ state: 'incomplete', reasons: ['membership-unverified'] })
+})
+
+it('reports the denied route in the development harness without a Jira payload', async () => {
+  const get = jira('denied-board')
+  requestJira.mockImplementation(async ({ value }: { value: string }) => {
+    const url = new URL(value, 'https://jira.invalid')
+    const { status, body } = await get(url.pathname, Object.fromEntries(url.searchParams))
+    return { status, json: async () => body }
+  })
+  const context = {} as Parameters<typeof validationHandler>[0]['context']
+  const report = await validationHandler({ context, call: { functionKey: 'runCapture', payload: selection } })
+  expect(report).toEqual({
+    summary: { state: 'incomplete', reasons: ['route-denied'] },
+    routes: expect.arrayContaining([
+      { path: '/rest/agile/1.0/board/22', status: 404, outcome: 'denied' },
+    ]),
+  })
+  expect(JSON.stringify(report)).not.toContain('TEAM-')
 })
