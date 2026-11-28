@@ -115,3 +115,103 @@ For each preview, open the saved ID, choose the closing board above, and select 
 | 3aa8dd4d | All Engineering (180) | Pending, 969af82f at 14:13:18Z | Match, 2ce4dbd5 at 14:13:28Z |
 
 Both matches agreed with the independent native outcome sets above. Both used automatic Jira evidence from the source sprint, destination sprint, both board backlogs, and current status and sprint fields for completion. Neither used operator-confirmed IDs. Both returned empty missing, unexpected, and changed ID sets.
+
+
+## Task 7 release evaluation
+
+Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. The candidate's production version and installation link are pending. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
+
+### Sealed held-out fixtures
+
+**SEALED before tuning.** The four cases H01-H04 are fixed by the commit adding this section. The evaluator retains the answer sets during execution. Keep these fixtures out of tuning and never change predictions or expected sets after viewing their results. A failure stays in the log. If an owner later diagnoses or fixes a failure using a held-out case, that case is spent and cannot count as an unseen pass on a new build. Bind symbolic issue and sprint identifiers to actual Jira IDs on fixture creation and retain that mapping with the run.
+
+For each fixture use its own disposable company-managed Scrum project named by the fixture key. Use the two filters shown below, ordered by Rank ascending, shared with the licensed non-admin evaluator. Map the same status IDs on both boards in this order: **To Do**, **In Progress**, **Done**. Every listed issue is a standard Task with no subtasks. Give each task exactly the labels shown. Put all rows in the one source sprint unless marked as an anchor. Create both sprints on the closing board (First or Second below) and confirm both dialogs offer the same destination by ID before locking. The anchor remains in the destination throughout and is excluded from the close's outcome sets. D = moves to destination, B = returns to backlog, C = completes. The table freezes the chosen close path. The opposite-path expectations below are also sealed for the paired benchmark.
+
+| Fixture and coverage | First board filter | Second board filter | Closing board and source to future sprint names | Task key, status, labels | Locked expected sets |
+| --- | --- | --- | --- | --- | --- |
+| H01 Narrow close | `project = SHN AND labels = mobile ORDER BY Rank ASC` | `project = SHN ORDER BY Rank ASC` | First, H01 Active to H01 Next | SHN-1 To Do mobile; SHN-2 In Progress none; SHN-3 Done mobile; SHN-4 To Do mobile (anchor) | D {SHN-1}; B {SHN-2}; C {SHN-3} |
+| H02 Overlapping filters | `project = SHO AND labels = mobile ORDER BY Rank ASC` | `project = SHO AND labels = platform ORDER BY Rank ASC` | Second, H02 Active to H02 Next | SHO-1 To Do mobile; SHO-2 In Progress platform; SHO-3 To Do mobile and platform; SHO-4 Done mobile and platform; SHO-5 To Do mobile and platform (anchor) | D {SHO-2, SHO-3}; B {SHO-1}; C {SHO-4} |
+| H03 Same-name futures and broad close | `project = SHS AND labels = mobile ORDER BY Rank ASC` | `project = SHS ORDER BY Rank ASC` | Second, H03 Active to H03 Next, by the destination ID bound to SHS-4 | SHS-1 In Progress mobile; SHS-2 To Do none; SHS-3 Done mobile; SHS-4 To Do mobile (anchor) | D {SHS-1, SHS-2}; B {}; C {SHS-3} |
+| H04 Genuine zero difference | `project = SHZ AND labels = mobile ORDER BY Rank ASC` | `project = SHZ ORDER BY Rank ASC` | First, H04 Active to H04 Next | SHZ-1 To Do mobile; SHZ-2 In Progress mobile; SHZ-3 Done mobile; SHZ-4 To Do mobile (anchor) | Both paths D {SHZ-1, SHZ-2}; B {}; C {SHZ-3}. Expect Ready with zero differences. |
+
+| Fixture | Opposite board | Expected sets |
+| --- | --- | --- |
+| H01 | Second | D {SHN-1, SHN-2}; B {}; C {SHN-3} |
+| H02 | First | D {SHO-1, SHO-3}; B {SHO-2}; C {SHO-4} |
+| H03 | First | D {SHS-1}; B {SHS-2}; C {SHS-3} |
+| H04 | Second | D {SHZ-1, SHZ-2}; B {}; C {SHZ-3} |
+
+H03 also creates a second future sprint named **H03 Next**, with SHS-5 (standard Task, To Do, label mobile) as its sole anchor. Record both distinct future sprint IDs and use the native dialog position established by the disposable setup and independently confirmed membership. If the operator cannot distinguish the intended selection, record a blocked trial and keep the sprint open.
+
+### Native closure matrix
+
+Each F case is a fresh copy of the judge guide sample with a unique disposable project and new IDs. Refer to issues by role below and record actual IDs before capturing. The sample roles are M (Mobile unfinished), A (API unfinished), and C (Mobile finished). Controls can be used for tuning before the candidate freeze. Once tuning stops, restart the release matrix on one identified build. In every row write the predicted sets at the pre-close lock, then inspect destination membership, backlog placement and completed work separately in native Jira. The post-close app check is a separate observation. Keep all stable mismatches and log any exclusions or Pending result. A trial with incomplete evidence cannot satisfy the exact-set gate.
+
+Sites A and B below are allocations for the later run using two installs of the same distributed build. L means the site-specific licensed non-admin with both boards, filters and all sample issues visible. Record actual site alias, account role, permission boundaries and any restrictions. In the ID column N = narrow, W = broad. Enter numeric closing board, source and destination IDs for every completed row. The fixture descriptions supply planned expectations. Record the app's actual locked output separately under Expected sets, even if different. Every placeholder below is pending execution.
+
+| Trial / fixture variant | Build | Capture UTC | Install / access | Closing board / source to target IDs | Expected sets (planned, then locked) | Observed D / B / C sets | Evidence refs | Limits / exclusions | Mismatches |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| F01 sample narrow | Pending | Pending | A / L | N, IDs pending | D M / B A / C C; lock pending | Pending | Pending | Pending | Pending |
+| F02 sample broad | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
+| F03 sample narrow, add an unlabelled To Do Task X to active sprint | Pending | Pending | A / L | N, IDs pending | D M / B A,X / C C; lock pending | Pending | Pending | Pending | Pending |
+| F04 sample broad, set M to In Progress before capture | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
+| F05 sample narrow, add Mobile label to A after first review, then refresh and lock | Pending | Pending | A / L | N, IDs pending | D M,A / B empty / C C; Ready zero; lock pending | Pending | Pending | Pending | Pending |
+| F06 sample broad, move A to In Progress after first review, then refresh and lock | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
+| F07 distinct partial filters per recipe below, close First | Pending | Pending | A / L | First, IDs pending | D M,X / B A / C C; lock pending | Pending | Pending | Pending | Pending |
+| F08 sample narrow with a same-name future decoy and independent ID confirmation | Pending | Pending | B / L | N, IDs pending | D M / B A / C C; decoy anchor excluded; lock pending | Pending | Pending | Pending | Pending |
+| H01 sealed narrow | Pending | Pending | B / L | First, IDs pending | D SHN-1 / B SHN-2 / C SHN-3; lock pending | Pending | Pending | Pending | Pending |
+| H02 sealed overlap | Pending | Pending | A / L | Second, IDs pending | D SHO-2,SHO-3 / B SHO-1 / C SHO-4; lock pending | Pending | Pending | Pending | Pending |
+| H03 sealed same-name broad | Pending | Pending | B / L | Second, IDs pending | D SHS-1,SHS-2 / B empty / C SHS-3; lock pending | Pending | Pending | Pending | Pending |
+| H04 sealed zero | Pending | Pending | A / L | First, IDs pending | D SHZ-1,SHZ-2 / B empty / C SHZ-3; lock pending | Pending | Pending | Pending | Pending |
+
+
+For F07, use the sample project filter narrowed to the Mobile label on First and to label platform on Second. M has both labels, A has only platform, C has both labels. Add X in To Do with only the Mobile label. Give the destination anchor both labels. M and A remain To Do and C remains Done.
+
+Evidence references should identify the locked prediction, board filter and mappings, native close dialog, independently inspected Jira destination/backlog/completed records, and app verification ID and evidence source. Enter UTC capture time in its own column. In Evidence refs, record distinct UTC lock, native close and observation timestamps alongside the evidence identifiers. For a stable discrepancy, record the exact missing, unexpected and changed IDs. A fresh trial requires new source and destination IDs. The already-closed Dec 9 fixtures are evidence for that gate only.
+
+### Negative and access matrix
+
+Run every case on both release installs with the licensed fixture caller and an administrator or second licensed account appropriate to the test. Record each account's actual access and test lane separately. Rows have no planned native closure. Log an attempted board and selected sprint IDs only in the authorized test log. Use sanitized evidence that does not reveal inaccessible keys or counts. Avoid injecting failures into a shared production site. If a fault can only be induced in a disposable harness, record the harness/build and leave the live-production evidence open.
+
+| Case / fixture-version | Capture UTC | Install / access | Board and sprint IDs | Expected behavior | Actual sets/state | Evidence refs | Limits / mismatch |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| N01 sample, board or filter denied | Pending | A and B / limited caller | Pending | Fail closed. No membership inferred from denial or ambiguous empty response. No closure. | Pending | Pending | Pending |
+| N02 sample with a second Jira API page, then a failed page read | Pending | A and B / L, controlled fault | Pending | Incomplete. No partial comparison or lock. No closure. | Pending | Pending | Pending |
+| N03 sample with conflicting or unmapped status mapping | Pending | A and B / L | Pending | Incomplete or explicitly unresolved. No lock or closure on unsupported inputs. | Pending | Pending | Pending |
+| N04 sample with a relevant unfinished subtask | Pending | A and B / L | Pending | Subtask-dependent outcome withheld and lock blocked. No closure. | Pending | Pending | Pending |
+| N05 sample, revoke one saved issue or filter after capture | Pending | A and B / L then restricted; separate account control | Pending | Reopen suppressed. No saved keys, IDs, counts or observation details. Restore permission and confirm authorized reopen. No closure. | Pending | Pending | Pending |
+| N06 sample, recent status or membership edit after review | Pending | A and B / L | Pending | Old lock refused as Stale or Incomplete. Refresh from settled evidence. No closure. Check post-close Pending handling separately using the first verification observations for F01 and F02. Link those closure rows. | Pending | Pending | Pending |
+
+### Native baseline benchmark
+
+Use the four sealed fixtures H01-H04 as the four unseen benchmark cases. Run the timed predictions before their native closures. A separate evaluator controls the specs and expected sets. Both operators get the same initial inputs and no access to the sealed answers or each other's work. Use the same fixture for both predictions and keep its Jira state unchanged until both have recorded their answers. A competent native Jira operator may use both boards, Complete Sprint dialog (cancel before commit), Issue Navigator, saved filters and column settings. The app operator gets the same Jira permissions and the installed app. Counterbalance workflow order across cases.
+
+Score both predicted paths against the sealed per-board expectations and use each corresponding H-row native closure to independently verify the chosen close path. The opposite path is a sealed expectation and has no separate native close in this 12-closure protocol. Record any difference between the sealed expectation and observed native Jira as an evaluation gap and retain both records.
+
+Start the timer when the operator receives board and sprint IDs. Stop when they submit complete per-board issue outcomes and flag changed destinations, or record the timeout. Record each distinct deliberate lookup as one inspection under either workflow, including issue detail, board/filter/column settings, issue lists, dialogs and checking a prediction view. Record actions as they occur and apply the same counting rule to both workflows. Score incorrect destinations by issue ID and board against the recorded reference sets, with independent observations for the chosen close path. Count omissions separately. Pass requires zero missed changed destinations and strictly fewer manual inspections than the native workflow in each nontrivial case. Publish elapsed time and incorrect destinations for both workflows even when the pass condition fails. Marketplace/DiViM findings remain a separate comparison.
+
+| Case | Fixture/version and scope | Native seconds / incorrect / inspections | App seconds / incorrect / inspections | Missed changed IDs | Evidence / verdict |
+| --- | --- | --- | --- | --- | --- |
+| B01 / H01 narrow | Pending | Pending | Pending | Pending | Pending |
+| B02 / H03 broad and repeated name | Pending | Pending | Pending | Pending | Pending |
+| B03 / H02 overlap | Pending | Pending | Pending | Pending | Pending |
+| B04 / H04 zero difference | Pending | Pending | Pending | Pending | Pending |
+
+### New administrator trial
+
+Use a new administrator on an independent disposable site with the shared production link, a licensed Jira caller and the [cold setup guide](judge-setup.md). No coaching. Record the build, permission roles and setup elapsed time from opening the link until the sample is ready. Budget at most 15 minutes. Start a second clock at the requested sample issue change and stop at independently verified post-close results. Require change, refresh, lock, native close and independent verification in under five minutes. Record interventions, app verification result, both durations and the exact observed sets. Ask which board changed the issue's destination and what visibility limit applies to the result. Record their answers and any misunderstandings.
+
+### Gate audit and open work
+
+| Gate | Status and evidence |
+| --- | --- |
+| Production installation and health | Earlier v2.1.0 scaffold health on two sites is recorded in the judge guide. The full candidate production build, fresh shared-link install and post-change retest are pending. |
+| Dec 9 board-dependent prediction and native agreement | Passed on both recorded Site B development closures. The summary-edit exercise did not change outcome inputs and the fixture rejected a legitimate status variation. Those limitations remain. |
+| Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. A new administrator's setup time, under-five-minute flow and comprehension answers remain pending. |
+| Pre-close UI and permission checks | Historical happy, zero-difference, stale retry and retained-detail suppression checks are recorded above. The six negative cases on both candidate installs and distinct accounts remain pending. |
+| Post-close verification | Task 6 live acceptance passed on both stored predictions with automatic Jira evidence. Native rendered accessibility was outside that replay. |
+| Destination eligibility on fresh sites and fixtures | **Blocked on candidate wiring.** The standard handler has no trusted destination eligibility provider. The Site B-only development wrapper's fixture proof is scoped to known IDs and specific status/membership inputs. The choice resolver must receive the same trustworthy eligibility evidence as review and lock. A later authorized code change must supply this proof for independent fixtures before scoring a release closure, benchmark or cold flow. Keep rejected trials in the log. |
+| Release closure matrix and benchmark | Four held-out cases sealed. All 12 candidate closures and all four paired unseen benchmarks remain pending. |
+| Incumbent check | DiViM vendor documentation review recorded. Hands-on prospective comparison and competitive conclusion remain pending. |
+| Release checks | At candidate source `1869f77`, `npm test` passed 171 tests and `npm run typecheck` passed. `forge lint --environment production` exited 1 with `MAJOR_VERSION_RULE` for scope modification (0 errors, 0 warnings, 1 approval). Production approval and a passing production lint are open release gates. |
+| Feature freeze and package | Dec 15 freeze, under-five-minute demo, distribution/privacy review on the final stored-data build and any later authorized release activity remain pending. Dec 18 is the plan target for eligible submission only. |
