@@ -1,6 +1,8 @@
-# Install the Sprint Exit preview
+# Install the Sprint Exit health scaffold
 
 **Live installation status:** Production v2.1.0 was deployed on Nov 27, 2026 at 07:10:05 UTC. The production app passed the Jira health check on both test sites. Site A also passed the permitted Forge probe, Jira page-level denial, and the KAN-context Forge API denial checks, as reported by Anmol.
+
+The production observations below describe the Task 1 build. For the Task 4 snapshot check on Site B development v4.0.0, see the [live snapshot acceptance](task-2-site-b.md#task-4-live-snapshot-acceptance). Assess storage and distribution disclosures for the build being shared.
 
 ## For the app owner
 
@@ -11,7 +13,7 @@
 
 ## For the site admin and licensed Jira user
 
-1. As an admin of the second Jira site, open the installation link, select the second site and Jira, review the read scopes, then install.
+1. As an admin of the second Jira site, open the installation link, select the second site and Jira, review the requested scopes, then install.
 2. On each site, as a user with a Jira Software license and project access, open a company-managed Scrum project and select **Sprint Exit** in its navigation.
 3. Confirm the page displays **Sprint Exit is available.** This message is shown after the Forge bridge returns the resolver result `{ available: true }`. Record the message under the site alias and verify the installed production version from the installation record.
 4. Use the [Jira read spike](jira-spike.md) to collect fixture and API evidence on a disposable site.
@@ -20,5 +22,5 @@
 | --- | --- |
 | Version | Production v2.1.0, confirmed by the deployment and Site B Connected Apps |
 | First site alias, CLI installation and health result | Site A installation confirmed and up to date. Anmol reported “Sprint Exit is available.” in KAN. |
-| External sharing enabled and Jira installation link generated | Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, support profile and privacy policy supplied, and personal data storage set to No. The signed installation URL is in the Task 1 handoff. |
+| External sharing enabled and Jira installation link generated | Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, support profile and privacy policy supplied, and the Task 1 health build declared no personal data storage. The signed installation URL is in the Task 1 handoff. |
 | Second site alias, link installation and licensed-user health result | Anmol confirmed a fresh install on one-atlas-qaax.atlassian.net. Connected Apps showed Sprint Exit 2.1.0. The Jira project page displayed “Sprint Exit is available.” [Site B health page](https://one-atlas-qaax.atlassian.net/jira/software/projects/MSD/apps/80a9d419-2481-4ebc-9fe9-026e901adb5d/aef16da4-6f21-4650-a7d5-6bf62279f1b0) |

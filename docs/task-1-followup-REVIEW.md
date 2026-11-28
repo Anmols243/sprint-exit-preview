@@ -22,6 +22,8 @@ status: issues_found
 
 # Task 1 Follow-up: Code Review Report
 
+> Historical review of the revision above. The [Task 1 caller matrix](jira-spike.md#site-a-caller-route-matrix) records subsequent verification. The [Site B runbook](task-2-site-b.md) records later capture and snapshot acceptance.
+
 **Reviewed:** 2026-11-27T10:05:48Z
 **Depth:** standard
 **Base / Head:** `027e085` / `65acfe5`

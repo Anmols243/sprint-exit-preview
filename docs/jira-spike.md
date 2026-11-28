@@ -94,6 +94,8 @@ Anmol reported these live Site A results from **KAN → Sprint Exit Dev** on dev
 
 ### Replay a loss of access
 
+Site B separately passed the saved-preview replay by restricting one issue. The steps below cover the planned cross-project scenario. [Site B snapshot acceptance](task-2-site-b.md#task-4-live-snapshot-acceptance)
+
 1. While signed in as the full caller, collect the baseline using the fixed board and sprint IDs. Once preview results are available, leave the successful preview open and note the synthetic Platform issue key and the displayed counts for comparison.
 2. From a separate administrator session, revoke the full caller's Platform Browse Projects permission and access to the All Engineering saved filter. Keep the caller's Jira license, Forge app access and Mobile access. Confirm the revoked grants have taken effect. In that same full-caller session, refresh the preview for the same board and sprint inputs and repeat the read probe. Capture HTTP statuses and which visibility changed alongside the restricted caller's results.
 3. Confirm the result becomes **Incomplete** and that prior issue keys, counts, movement estimates and candidate destinations disappear during refresh and stay suppressed after the denied, filtered or partial responses. Check visible results and any copy or export surface the preview provides. If the preview has no result surface yet, record this assertion as pending. Any prior result that survives a failed refresh fails the replay.

@@ -1,6 +1,6 @@
-# Task 2 Site B validation
+# Site B capture and snapshot validation
 
-Use Sprint Exit development v3.1.0 installed through Forge on one-atlas-qaax.atlassian.net. Open **Task 2 Capture Dev** from an accessible disposable Jira project and enter the four numeric IDs. Keep the caller signed in as a licensed non-admin. The page records the capture state, reason codes, and HTTP results per attempted route. A 200 row records a response, and the capture code separately checks its contents and pagination.
+The Task 2 capture evidence below was collected with Sprint Exit development v3.1.0 installed through Forge on one-atlas-qaax.atlassian.net. Open **Task 2 Capture Dev** from an accessible disposable Jira project and enter the four numeric IDs. Keep the caller signed in as a licensed non-admin. The page records the capture state, reason codes, and HTTP results per attempted route. A 200 row records a response, and the capture code separately checks its contents and pagination.
 
 ## Disposable fixture
 
@@ -51,4 +51,4 @@ An admin restricted only SXB-2 with a test issue-security level. The caller coul
 
 After the admin removed the restriction, disassociated the test scheme, and reverted temporary permission and role changes, SXB-2 was visible again and the same preview returned `fresh` with its original rows. Sprint 5208 remained active throughout.
 
-**Task 4 live acceptance passed.**
+**Task 4 live acceptance passed.** Development v4.0.0 exposes **Review inputs**, **Lock reviewed preview**, and **Open preview** under **Task 4 Snapshots Dev**. Use the licensed caller and the same four fixture IDs above for a baseline review and lock.
