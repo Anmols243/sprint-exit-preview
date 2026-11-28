@@ -526,6 +526,9 @@ it.each([
   } }, 'mapping-mismatch'],
   [mobileIssuesPath, { body: { issues: [], isLast: true } }, 'membership-unverified'],
   [mobilePath + '/sprint', { body: {
+    startAt: 0, isLast: true, values: [{ id: 5209, name: 'Shared next', state: 'future', originBoardId: 180 }],
+  } }, 'active-sprint-unverified'],
+  [mobilePath + '/sprint', { body: {
     startAt: 0, isLast: true, values: [{ id: 5208, name: 'Shared active', state: 'active', originBoardId: 180 }],
   } }, 'destination-unverified'],
 ] as const)('keeps Site B incomplete when %s returns %j', async (path, response, reason) => {
