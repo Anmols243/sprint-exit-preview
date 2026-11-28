@@ -1,7 +1,22 @@
 import type { TrustedEvidence } from '../../src/jira/capture'
 import type { JiraGet } from '../../src/jira/transport'
+import type { Capture } from '../../src/preview/types'
 
 export const selection = { activeSprintId: '107', boardIds: ['21', '22'], destinationSprintId: '108' } as const
+
+export const fixtureCapture: Capture = {
+  selection,
+  capturedAt: '2026-11-27T00:00:00.000Z',
+  issues: [
+    { id: '10001', key: 'TEAM-10001', statusId: '1', statusName: 'Status 1', kind: 'standard', hasRelevantSubtasks: false },
+    { id: '10002', key: 'TEAM-10002', statusId: '1', statusName: 'Status 1', kind: 'standard', hasRelevantSubtasks: false },
+    { id: '10003', key: 'TEAM-10003', statusId: '3', statusName: 'Status 3', kind: 'standard', hasRelevantSubtasks: false },
+  ],
+  boards: [
+    { id: '21', label: 'Mobile', filterId: '41', columns: [['1', '2'], ['3']], memberIds: ['10001', '10003'] },
+    { id: '22', label: 'All Engineering', filterId: '42', columns: [['1', '2'], ['3']], memberIds: ['10001', '10002', '10003'] },
+  ],
+}
 
 const agile = '/rest/agile/1.0'
 const software = '/rest/software/1.0'
