@@ -107,4 +107,11 @@ The gate table above records independent native Jira outcomes. Use the same lice
 
 For each preview, open the saved ID, choose the closing board above, and select **Verify sprint outcomes**. If the first observation has complete evidence, select **Recheck outcomes** to settle it. If completion remains Pending because Jira omits the current issue fields, consult the native completed-work report for that close. Enter the caller-visible numeric issue IDs and the report reference using **Use a completed-work report**, then recheck with the same evidence. Save the verification ID, UTC observation time, evidence sources, and exact outcome sets. Record a settled mismatch even if a later observation matches.
 
-**Live Task 6 recording is pending on development v4.5.0.** The Task 5 reopen checks established that the source sprints were closed. The replay above checks the new comparison and observation storage against the independent gate results.
+**Task 6 live acceptance complete.** The reported Site B replay ran on development v4.5.0 on 2026-11-28. Verification IDs below are the reported prefixes. Times are UTC.
+
+| Saved preview prefix | Closing board | First observation | Recheck |
+| --- | --- | --- | --- |
+| a85297e3 | Mobile (181) | Pending, 130a78b5 at 14:12:28Z | Match, c0f76d3d at 14:12:39Z |
+| 3aa8dd4d | All Engineering (180) | Pending, 969af82f at 14:13:18Z | Match, 2ce4dbd5 at 14:13:28Z |
+
+Both matches agreed with the independent native outcome sets above. Both used automatic Jira evidence from the source sprint, destination sprint, both board backlogs, and current status and sprint fields for completion. Neither used operator-confirmed IDs. Both returned empty missing, unexpected, and changed ID sets.
