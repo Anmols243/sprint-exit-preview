@@ -1,6 +1,6 @@
 # Jira read spike
 
-**Task 1 acceptance: Incomplete.** Both site health checks and the native shared destination passed. The earlier aggregate caller checks passed. The route-level Member and non-Member reruns remain pending.
+**Task 1 acceptance: Complete.** Both site health checks and the native shared destination passed. The live caller matrix below records all 11 routes with and without SEL Member access, plus the restored-access run.
 
 ## Site A fixture
 
@@ -30,7 +30,7 @@ Anmol reported the following observations on Site A using the same licensed non-
 
 The SEL run establishes page- and issue-level denial. Anmol then opened the probe from the accessible KAN space, where its reads still targeted the SEL fixture. The non-Member caller saw “Incomplete (HTTP_404).” The Member comparison run saw “Collected for fixture validation.” This confirms the aggregate Forge probe surfaced an API denial. The recorded output does not identify the rejected route or report a result for every route.
 
-Anmol reported the live results against revision `65acfe5`. The route-reporting development probe now rejects malformed HTTP 200 board metadata and configuration responses. The earlier observations predate that change. No sprint was closed. Task 2 remains on hold.
+Anmol reported those aggregate results against revision `65acfe5`. They predate the route-reporting build and its HTTP 200 completeness checks.
 
 ## Build the disposable fixture
 
@@ -76,21 +76,21 @@ If the caller cannot open the KAN probe or sees a consent screen, resolve that a
 
 ### Site A caller route matrix
 
-The earlier KAN test confirmed aggregate `Collected for fixture validation` (Member) and `Incomplete (HTTP_404)` (non-Member). It did not identify the rejected route. The columns below are for observations from the route-reporting build. Pending means no route-specific result has been observed.
+Anmol reported these live Site A results from **KAN → Sprint Exit Dev** on development v2.2.0 at revision `66e4d50801f0e125b43d184a9714d2e9329cb896`. With SEL Member access, the probe returned `Collected for fixture validation`. After the role was removed, the same caller could still open KAN, was denied access to SEL-1 with no SEL data visible, and saw `Incomplete` in the probe. After the role was restored, the probe again returned `Collected for fixture validation`. No sprint was closed.
 
-| Route label | Member | Non-Member |
-| --- | --- | --- |
-| Mobile metadata | Pending | Pending |
-| Mobile configuration | Pending | Pending |
-| Mobile project coverage | Pending | Pending |
-| Mobile sprint list | Pending | Pending |
-| Mobile sprint intersection | Pending | Pending |
-| SEL broad metadata | Pending | Pending |
-| SEL broad configuration | Pending | Pending |
-| SEL broad project coverage | Pending | Pending |
-| SEL broad sprint list | Pending | Pending |
-| SEL broad sprint intersection | Pending | Pending |
-| Sprint-wide issues | Pending | Pending |
+| Route label | Member | Non-Member | Member restored |
+| --- | --- | --- | --- |
+| Mobile metadata | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| Mobile configuration | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| Mobile project coverage | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| Mobile sprint list | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| Mobile sprint intersection | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| SEL broad metadata | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| SEL broad configuration | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| SEL broad project coverage | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| SEL broad sprint list | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| SEL broad sprint intersection | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
+| Sprint-wide issues | succeeded · 200 · OK | denied · 404 · HTTP_404 | succeeded · 200 · OK |
 
 ### Replay a loss of access
 
