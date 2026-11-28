@@ -117,6 +117,17 @@ For each preview, open the saved ID, choose the closing board above, and select 
 Both matches agreed with the independent native outcome sets above. Both used automatic Jira evidence from the source sprint, destination sprint, both board backlogs, and current status and sprint fields for completion. Neither used operator-confirmed IDs. Both returned empty missing, unexpected, and changed ID sets.
 
 
+## Fresh-fixture eligibility acceptance
+
+**Passed on Site B development v4.6.0 on 2026-11-28**, using the standard resolver at source revision 4a1e8bf. Fresh Active (5212) contained SXB-9 (labeled, To Do), SXB-10 (unlabeled, To Do), and SXB-11 (labeled, Done). SXB-12 anchored Fresh Next (5213).
+
+- Review showed **Ready to lock**. SXB-10 was the only issue in the changed-first section.
+- Preview ffcd167c-5ebb-493f-a175-1745ba968a6f locked at 2026-11-28T14:56:32.272Z.
+- Jira closed sprint 5212 from board 181 into 5213. The dialog showed 1 completed and 2 open. Native outcomes were SXB-9 in 5213, SXB-10 in backlog, and SXB-11 completed.
+- Verification b2f7dc5a was Pending at 15:00:36Z. Recheck 1cb5a0ba returned Match at 15:00:50Z using automatic Jira evidence. The verification IDs are the reported prefixes.
+
+Production validation and the Task 7 release matrix remain open.
+
 ## Task 7 release evaluation
 
 Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. The candidate's production version and installation link are pending. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
@@ -210,7 +221,7 @@ Use a new administrator on an independent disposable site with the shared produc
 | Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. A new administrator's setup time, under-five-minute flow and comprehension answers remain pending. |
 | Pre-close UI and permission checks | Historical happy, zero-difference, stale retry and retained-detail suppression checks are recorded above. The six negative cases on both candidate installs and distinct accounts remain pending. |
 | Post-close verification | Task 6 live acceptance passed on both stored predictions with automatic Jira evidence. Native rendered accessibility was outside that replay. |
-| Destination eligibility on fresh sites and fixtures | **Blocked on candidate wiring.** The standard handler has no trusted destination eligibility provider. The Site B-only development wrapper's fixture proof is scoped to known IDs and specific status/membership inputs. The choice resolver must receive the same trustworthy eligibility evidence as review and lock. A later authorized code change must supply this proof for independent fixtures before scoring a release closure, benchmark or cold flow. Keep rejected trials in the log. |
+| Destination eligibility on fresh sites and fixtures | **Passed on Site B development v4.6.0.** The standard resolver passed a fresh-fixture review, lock, native close and automatic verification. See the fresh-fixture acceptance above. Production and broader release-matrix validation remain pending. |
 | Release closure matrix and benchmark | Four held-out cases sealed. All 12 candidate closures and all four paired unseen benchmarks remain pending. |
 | Incumbent check | DiViM vendor documentation review recorded. Hands-on prospective comparison and competitive conclusion remain pending. |
 | Release checks | At candidate source `1869f77`, `npm test` passed 171 tests and `npm run typecheck` passed. `forge lint --environment production` exited 1 with `MAJOR_VERSION_RULE` for scope modification (0 errors, 0 warnings, 1 approval). Production approval and a passing production lint are open release gates. |
