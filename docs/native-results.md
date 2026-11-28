@@ -43,25 +43,33 @@ Register the exact pair and active issue IDs in the order active sprint, future 
 forge.cmd variables set --environment development SITE_B_SECOND_FIXTURE '5210:5211:66404:66405:66406'
 ~~~
 
-Forge development v4.4.0 deployed with this registration. As the licensed caller in **Task 5 Comparison**, select Mobile `181`, All Engineering `180`, active sprint `5210`, and future sprint `5211`. Expect Ready with SXB-6 as the only changed row and SXB-8 outside the active result. Record the live Ready result and lock before the separate native gate.
+Forge development v4.4.0 deployed with this registration. The pre-close comparison used Mobile `181`, All Engineering `180`, active sprint `5210`, and future sprint `5211`. SXB-6 was the only changed row. SXB-8 was the future-sprint anchor.
 
-The development resolver checks the actual board filters, column mappings, sprint origins and states, statuses, and exact issue membership. A caller cannot register a pair through the UI. Without a valid registration, the second pair is unavailable for review. The original `5208` / `5209` fixture remains available for the Mobile gate and the zero-difference retest.
+The development resolver checks the actual board filters, column mappings, sprint origins and states, statuses, and exact issue membership. A caller cannot register a pair through the UI. Without a valid registration, the second pair is unavailable for review. The original fixture supplied the Mobile close path.
 
-## Native close paths
+## Dec 9 gate evidence
 
-| Closing path | Build, caller scope, fixture, setup duration | Active and destination sprint IDs | Changed input and affected issue IDs | Prediction ID, capture and lock timestamps | Native close timestamp |
-| --- | --- | --- | --- | --- | --- |
-| Mobile | | | | | |
-| All Engineering | | | | | |
+Anmol reported the two Site B native closures and both post-close reopen checks on **2026-11-28**. Each prediction was locked before its native Jira close. The UTC timestamps below are the lock timestamps. Separate capture, close, and observation timestamps were not supplied.
 
-| Closing path | Outcome | Predicted issue IDs | Independently observed issue IDs | Evidence source and observation timestamp | Match or mismatch |
-| --- | --- | --- | --- | --- | --- |
-| Mobile | Selected destination | | | | |
-| Mobile | Backlog | | | | |
-| Mobile | Completed | | | | |
-| All Engineering | Selected destination | | | | |
-| All Engineering | Backlog | | | | |
-| All Engineering | Completed | | | | |
+| Path | Closing board | Active to destination sprint | Locked preview | Saved at (UTC) | Native Complete Sprint dialog | Reopen |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Mobile (`181`) | `5208` to `5209` | `a85297e3-230c-4b80-9a72-3f7fefd85826` | `2026-11-28T12:35:38.829Z` | 1 completed, 2 open. Confirmed with SXB Shared Next (`5209`). | Closed-sprint verification succeeded. |
+| 2 | All Engineering (`180`) | `5210` to `5211` | `3aa8dd4d-e705-4ae5-aeca-97939d914ada` | `2026-11-28T12:43:37.727Z` | 1 completed, 2 open. Changed the destination from SXB Sprint 1 to SXB Gate Broad Next (`5211`) before confirming. | Closed-sprint verification succeeded. |
+
+### Predicted and observed issue sets
+
+These sets cover the active issues included in each locked prediction. Observations are the reported native Jira outcomes after closure.
+
+| Path | Outcome | Predicted | Observed in Jira | Agreement |
+| --- | --- | --- | --- | --- |
+| 1 | Destination `5209` | SXB-1 | SXB-1 | Exact |
+| 1 | Backlog | SXB-2 (`66401`) | SXB-2 (`66401`) | Exact |
+| 1 | Completed | SXB-3 | SXB-3 | Exact |
+| 2 | Destination `5211` | SXB-5 (`66404`), SXB-6 (`66405`) | SXB-5 (`66404`), SXB-6 (`66405`) | Exact |
+| 2 | Backlog | Empty | Empty | Exact |
+| 2 | Completed | SXB-7 (`66406`) | SXB-7 (`66406`) | Exact |
+
+The gate edit added `(gate edit)` to the SXB-6 summary before locking Path 2. The second-fixture binding rejected a review with SXB-5 in **In Progress**. Restoring SXB-5 to **To Do** returned Ready. The binding requires the recorded **To Do / To Do / Done** status pattern even when a different unfinished status maps to an earlier column. The summary edit left the decision inputs unchanged.
 
 ## Native dialog and incumbent check
 
@@ -69,13 +77,20 @@ Try Sprint Automation first. Evaluate the same prospective two-board decision wi
 
 | Workflow | Setup and permissions | Inputs, elapsed time and manual inspections | Prospective issue-level result | Evidence or unavailable reason |
 | --- | --- | --- | --- | --- |
-| Jira Complete sprint dialog | | | | |
-| Sprint Automation (DiViM) | Vendor documentation review | Per-board destination configuration for automatic start, close, and rollover. Automation logs record actions after they run. | The reviewed documentation showed no prospective two-board per-issue comparison. | Hands-on trial, time, and manual inspections are unrecorded. [DiViM app documentation](https://www.divim.io/sprint-automation-documentation/) and [automation log documentation](https://www.divim.io/sprint-automation-smarter-logs-sort-memory-csv-json-export-and-a-fuller-audit-trail/). |
+| Jira Complete sprint dialog | Site B, one closing board at a time | Both dialogs showed 1 completed and 2 open. The operator selected the destination for each close. Time and manual inspections were unrecorded. | The reported dialogs showed aggregate counts. | See both native closes above. |
+| Sprint Automation (DiViM) | Vendor documentation review | Per-board destination configuration for automatic start, close, and rollover. Automation logs record actions after they run. | The reviewed documentation showed no prospective two-board per-issue comparison. | Hands-on trial pending. Time and manual inspections are unrecorded. [DiViM app documentation](https://www.divim.io/sprint-automation-documentation/) and [automation log documentation](https://www.divim.io/sprint-automation-smarter-logs-sort-memory-csv-json-export-and-a-fuller-audit-trail/). |
 
 ## Gate decision
 
 Pass requires a board-dependent destination change, exact agreement on supported stable issues in both runs, and setup within 15 minutes. Record limitations, excluded or still-changing issues, and every stable mismatch. Stop the competitive bid if the stable prediction disagrees with native outcomes, setup cannot reasonably meet 15 minutes, or an incumbent answers the same decision with comparable effort.
 
-| Board-dependent issue IDs | Exact agreement across both paths | Setup duration | Incumbent finding or evidence gap | Decision and rationale |
-| --- | --- | --- | --- | --- |
-| | | | | |
+| Task 5 gate leg | Status | Evidence |
+| --- | --- | --- |
+| Board-dependent destination | **Pass** | The equivalent API issue went to backlog from Mobile (SXB-2, `66401`) and to the selected sprint from All Engineering (SXB-6, `66405`). |
+| Exact native agreement | **Pass** | Both paths matched all three outcome sets. All six predicted issue outcomes agreed with native Jira. |
+| Saved prediction verification | **Pass** | Both locked previews reopened with closed-sprint verification success. |
+| Setup within 15 minutes | **Pass** | Second fixture set up in **7m26s**, with site-level parallel sprints enabled. |
+| Changed-input exercise | **Recorded with limitation** | SXB-6 received a summary edit. A decision-relevant status edit to SXB-5 was blocked by the fixture binding and reverted before lock. |
+| Incumbent comparison | **Pending** | The DiViM documentation review is recorded above. Hands-on comparison remains open. |
+
+**Verdict.** Both native close paths passed on the recorded fixtures. The competitive comparison remains pending the hands-on incumbent trial.
