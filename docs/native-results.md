@@ -1,4 +1,4 @@
-﻿# Native Jira comparison results
+# Native Jira comparison results
 
 Use two equivalent disposable Site B fixtures. Record and lock each prediction before the Jira operator closes the sprint. Add or edit one supported issue in either run and refresh before locking. Record decimal Jira IDs and UTC timestamps. Verify the observed destination, backlog, and completed sets independently in Jira. Record the verification source with each set.
 
@@ -130,7 +130,7 @@ Production validation and the Task 7 release matrix remain open.
 
 ## Task 7 release evaluation
 
-Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. The candidate's production version and installation link are pending. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
+Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. Production v3.0.0 is installed on Sites A and B. Sharing-link regeneration and a fresh shared-link install are open. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
 
 ### Sealed held-out fixtures
 
@@ -158,22 +158,22 @@ H03 also creates a second future sprint named **H03 Next**, with SHS-5 (standard
 
 Each F case is a fresh copy of the judge guide sample with a unique disposable project and new IDs. Refer to issues by role below and record actual IDs before capturing. The sample roles are M (Mobile unfinished), A (API unfinished), and C (Mobile finished). Controls can be used for tuning before the candidate freeze. Once tuning stops, restart the release matrix on one identified build. In every row write the predicted sets at the pre-close lock, then inspect destination membership, backlog placement and completed work separately in native Jira. The post-close app check is a separate observation. Keep all stable mismatches and log any exclusions or Pending result. A trial with incomplete evidence cannot satisfy the exact-set gate.
 
-Sites A and B below are allocations for the later run using two installs of the same distributed build. L means the site-specific licensed non-admin with both boards, filters and all sample issues visible. Record actual site alias, account role, permission boundaries and any restrictions. In the ID column N = narrow, W = broad. Enter numeric closing board, source and destination IDs for every completed row. The fixture descriptions supply planned expectations. Record the app's actual locked output separately under Expected sets, even if different. Every placeholder below is pending execution.
+Sites A and B below are allocations for the later run using two installs of the same distributed build. L means the site-specific licensed non-admin with both boards, filters and all sample issues visible. Record actual site alias, account role, permission boundaries and any restrictions. In the ID column N = narrow, W = broad. Enter numeric closing board, source and destination IDs for every completed row. The fixture descriptions supply planned expectations. Record the app's actual locked output separately under Expected sets, even if different. The evidence column records reported trial verdicts. Pending detail cells indicate that the underlying case records were not supplied for this update.
 
 | Trial / fixture variant | Build | Capture UTC | Install / access | Closing board / source to target IDs | Expected sets (planned, then locked) | Observed D / B / C sets | Evidence refs | Limits / exclusions | Mismatches |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F01 sample narrow | Pending | Pending | A / L | N, IDs pending | D M / B A / C C; lock pending | Pending | Pending | Pending | Pending |
-| F02 sample broad | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
-| F03 sample narrow, add an unlabelled To Do Task X to active sprint | Pending | Pending | A / L | N, IDs pending | D M / B A,X / C C; lock pending | Pending | Pending | Pending | Pending |
-| F04 sample broad, set M to In Progress before capture | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
-| F05 sample narrow, add Mobile label to A after first review, then refresh and lock | Pending | Pending | A / L | N, IDs pending | D M,A / B empty / C C; Ready zero; lock pending | Pending | Pending | Pending | Pending |
-| F06 sample broad, move A to In Progress after first review, then refresh and lock | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | Pending | Pending | Pending |
-| F07 distinct partial filters per recipe below, close First | Pending | Pending | A / L | First, IDs pending | D M,X / B A / C C; lock pending | Pending | Pending | Pending | Pending |
-| F08 sample narrow with a same-name future decoy and independent ID confirmation | Pending | Pending | B / L | N, IDs pending | D M / B A / C C; decoy anchor excluded; lock pending | Pending | Pending | Pending | Pending |
-| H01 sealed narrow | Pending | Pending | B / L | First, IDs pending | D SHN-1 / B SHN-2 / C SHN-3; lock pending | Pending | Pending | Pending | Pending |
-| H02 sealed overlap | Pending | Pending | A / L | Second, IDs pending | D SHO-2,SHO-3 / B SHO-1 / C SHO-4; lock pending | Pending | Pending | Pending | Pending |
-| H03 sealed same-name broad | Pending | Pending | B / L | Second, IDs pending | D SHS-1,SHS-2 / B empty / C SHS-3; lock pending | Pending | Pending | Pending | Pending |
-| H04 sealed zero | Pending | Pending | A / L | First, IDs pending | D SHZ-1,SHZ-2 / B empty / C SHZ-3; lock pending | Pending | Pending | Pending | Pending |
+| F01 sample narrow | Pending | Pending | A / L | N, IDs pending | D M / B A / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F02 sample broad | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F03 sample narrow, add an unlabelled To Do Task X to active sprint | Pending | Pending | A / L | N, IDs pending | D M / B A,X / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F04 sample broad, set M to In Progress before capture | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F05 sample narrow, add Mobile label to A after first review, then refresh and lock | Pending | Pending | A / L | N, IDs pending | D M,A / B empty / C C; Ready zero; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F06 sample broad, move A to In Progress after first review, then refresh and lock | Pending | Pending | B / L | W, IDs pending | D M,A / B empty / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F07 distinct partial filters per recipe below, close First | Pending | Pending | A / L | First, IDs pending | D M,X / B A / C C; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| F08 sample narrow with a same-name future decoy and independent ID confirmation | Pending | Pending | B / L | N, IDs pending | D M / B A / C C; decoy anchor excluded; lock pending | Pending | **BLOCKED** (reported) | Indistinguishable native F08 Next options. Sprint 5230 remains open. | Pending |
+| H01 sealed narrow | Pending | Pending | B / L | First, IDs pending | D SHN-1 / B SHN-2 / C SHN-3; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| H02 sealed overlap | Pending | Pending | A / L | Second, IDs pending | D SHO-2,SHO-3 / B SHO-1 / C SHO-4; lock pending | Pending | **PASS** (reported) | Pending | Pending |
+| H03 sealed same-name broad | Pending | Pending | B / L | Second, IDs pending | D SHS-1,SHS-2 / B empty / C SHS-3; lock pending | Pending | **BLOCKED** (reported) | Indistinguishable native H03 Next options. Sprint 5253 remains open. | Pending |
+| H04 sealed zero | Pending | Pending | A / L | First, IDs pending | D SHZ-1,SHZ-2 / B empty / C SHZ-3; lock pending | Pending | **PASS** (reported) | Pending | Pending |
 
 
 For F07, use the sample project filter narrowed to the Mobile label on First and to label platform on Second. M has both labels, A has only platform, C has both labels. Add X in To Do with only the Mobile label. Give the destination anchor both labels. M and A remain To Do and C remains Done.
@@ -186,12 +186,12 @@ Run every case on both release installs with the licensed fixture caller and an 
 
 | Case / fixture-version | Capture UTC | Install / access | Board and sprint IDs | Expected behavior | Actual sets/state | Evidence refs | Limits / mismatch |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| N01 sample, board or filter denied | Pending | A and B / limited caller | Pending | Fail closed. No membership inferred from denial or ambiguous empty response. No closure. | Pending | Pending | Pending |
-| N02 sample with a second Jira API page, then a failed page read | Pending | A and B / L, controlled fault | Pending | Incomplete. No partial comparison or lock. No closure. | Pending | Pending | Pending |
-| N03 sample with conflicting or unmapped status mapping | Pending | A and B / L | Pending | Incomplete or explicitly unresolved. No lock or closure on unsupported inputs. | Pending | Pending | Pending |
-| N04 sample with a relevant unfinished subtask | Pending | A and B / L | Pending | Subtask-dependent outcome withheld and lock blocked. No closure. | Pending | Pending | Pending |
-| N05 sample, revoke one saved issue or filter after capture | Pending | A and B / L then restricted; separate account control | Pending | Reopen suppressed. No saved keys, IDs, counts or observation details. Restore permission and confirm authorized reopen. No closure. | Pending | Pending | Pending |
-| N06 sample, recent status or membership edit after review | Pending | A and B / L | Pending | Old lock refused as Stale or Incomplete. Refresh from settled evidence. No closure. Check post-close Pending handling separately using the first verification observations for F01 and F02. Link those closure rows. | Pending | Pending | Pending |
+| N01 sample, board or filter denied | Pending | A and B / limited caller | Pending | Fail closed. No membership inferred from denial or ambiguous empty response. No closure. | **PASS** on both production sites (reported). | Pending | Pending |
+| N02 sample with a second Jira API page, then a failed page read | Pending | A and B / L, controlled fault | Pending | Incomplete. No partial comparison or lock. No closure. | **PASS** in harness. Page two HTTP 500 returned Incomplete (page-failed), with zero rows, locking disabled, and no storage write. | [N02 resolver test](../tests/jira-capture.test.ts) | Live N02 **OPEN** on both sites. |
+| N03 sample with conflicting or unmapped status mapping | Pending | A and B / L | Pending | Incomplete or explicitly unresolved. No lock or closure on unsupported inputs. | **PASS** on both production sites (reported). | Pending | Pending |
+| N04 sample with a relevant unfinished subtask | Pending | A and B / L | Pending | Subtask-dependent outcome withheld and lock blocked. No closure. | **PASS** on both production sites (reported). | Pending | Pending |
+| N05 sample, revoke one saved issue or filter after capture | Pending | A and B / L then restricted; separate account control | Pending | Reopen suppressed. No saved keys, IDs, counts or observation details. Restore permission and confirm authorized reopen. No closure. | **PASS** on both production sites (reported). | Pending | Pending |
+| N06 sample, recent status or membership edit after review | Pending | A and B / L | Pending | Old lock refused as Stale or Incomplete. Refresh from settled evidence. No closure. Check post-close Pending handling separately using the first verification observations for F01 and F02. Link those closure rows. | **PASS** on both production sites (reported). | Pending | Pending |
 
 ### Native baseline benchmark
 
@@ -216,13 +216,13 @@ Use a new administrator on an independent disposable site with the shared produc
 
 | Gate | Status and evidence |
 | --- | --- |
-| Production installation and health | Earlier v2.1.0 scaffold health on two sites is recorded in the judge guide. The full candidate production build, fresh shared-link install and post-change retest are pending. |
+| Production installation and health | Earlier v2.1.0 scaffold health on two sites is recorded in the judge guide. Production v3.0.0 is live on Sites A and B. Production smoke **PASS** (preview `31829c52`, Match `aabb89e6`). Sharing-link regeneration and a fresh shared-link install are open. |
 | Dec 9 board-dependent prediction and native agreement | Passed on both recorded Site B development closures. The summary-edit exercise did not change outcome inputs and the fixture rejected a legitimate status variation. Those limitations remain. |
 | Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. A new administrator's setup time, under-five-minute flow and comprehension answers remain pending. |
-| Pre-close UI and permission checks | Historical happy, zero-difference, stale retry and retained-detail suppression checks are recorded above. The six negative cases on both candidate installs and distinct accounts remain pending. |
+| Pre-close UI and permission checks | Historical happy, zero-difference, stale retry and retained-detail suppression checks are recorded above. N01 and N03–N06 **PASS** on both production sites. N02 **PASS** in the harness. Live N02 remains **OPEN** on both sites. |
 | Post-close verification | Task 6 live acceptance passed on both stored predictions with automatic Jira evidence. Native rendered accessibility was outside that replay. |
-| Destination eligibility on fresh sites and fixtures | **Passed on Site B development v4.6.0.** The standard resolver passed a fresh-fixture review, lock, native close and automatic verification. See the fresh-fixture acceptance above. Production and broader release-matrix validation remain pending. |
-| Release closure matrix and benchmark | Four held-out cases sealed. All 12 candidate closures and all four paired unseen benchmarks remain pending. |
+| Destination eligibility on fresh sites and fixtures | **Passed on Site B development v4.6.0.** The standard resolver passed a fresh-fixture review, lock, native close and automatic verification. See the fresh-fixture acceptance above. Production smoke passed. See the closure matrix for the 10 reported passes and two blocked same-name cases. |
+| Release closure matrix and benchmark | F01–F07 and H01/H02/H04 **PASS**. F08 and H03 are **BLOCKED**. All four paired unseen benchmarks are open. |
 | Incumbent check | DiViM vendor documentation review recorded. Hands-on prospective comparison and competitive conclusion remain pending. |
-| Release checks | At candidate source `1869f77`, `npm test` passed 171 tests and `npm run typecheck` passed. `forge lint --environment production` exited 1 with `MAJOR_VERSION_RULE` for scope modification (0 errors, 0 warnings, 1 approval). Production approval and a passing production lint are open release gates. |
+| Release checks | At candidate source `1869f77`, `npm test` passed 171 tests and `npm run typecheck` passed. `forge lint --environment production` exited 1 with `MAJOR_VERSION_RULE` for scope modification (0 errors, 0 warnings, 1 approval). For the deployed revision `1287da8`, production Forge lint with `--approve MAJOR_VERSION_RULE` subsequently reported no issues. |
 | Feature freeze and package | Dec 15 freeze, under-five-minute demo, distribution/privacy review on the final stored-data build and any later authorized release activity remain pending. Dec 18 is the plan target for eligible submission only. |

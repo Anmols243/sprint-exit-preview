@@ -352,7 +352,7 @@ async function siteBReport(payload: unknown = siteBSelection, installContext = s
 }
 
 it.each([
-  'eligible', 'missing from one board', 'active on the direct read', 'scoped by an ambiguous filter',
+  'eligible', 'eligible but N02 fails reading page two', 'missing from one board', 'active on the direct read', 'scoped by an ambiguous filter',
   'listed with contradictory origins', 'listed with a malformed origin', 'in a project denied on corroboration',
   'listed on boards with mismatched status mappings', 'listed on a board with a denied filter',
 ])(
@@ -394,6 +394,36 @@ it.each([
     )
     const choices = await invoke('listChoices', selected)
     const reviewed = await invoke('review', selected) as ReviewReply
+    if (scenario === 'eligible but N02 fails reading page two') {
+      expect(reviewed.state).toBe('ready')
+      if (reviewed.state !== 'ready') throw new Error('N02 requires a previously reviewed hash')
+      const baseRequest = requestJira.getMockImplementation()!
+      const issuePath = '/rest/software/1.0/sprint/601/issue'
+      const reads: (string | null)[] = []
+      requestJira.mockImplementation(async (request: { value: string }) => {
+        const url = new URL(request.value, 'https://jira.invalid')
+        if (url.pathname !== issuePath) return baseRequest(request)
+        const token = url.searchParams.get('nextPageToken')
+        reads.push(token)
+        if (token === 'n02-page-two') return { status: 500, json: async () => ({}) }
+        const firstPage = await (await baseRequest(request)).json()
+        return {
+          status: 200,
+          json: async () => ({ issues: firstPage.issues.slice(0, 2), isLast: false, nextPageToken: 'n02-page-two' }),
+        }
+      })
+      const writesBefore = vi.mocked(kvs.set).mock.calls.length
+      const expected = { state: 'incomplete', reasons: ['page-failed'] }
+      const failedReview = await invoke('review', selected) as ReviewReply
+      expect(failedReview).toEqual(expected)
+      expect(toPreviewView(failedReview)).toEqual({
+        state: 'incomplete', changedRows: [], allRows: [], canLock: false,
+      })
+      expect(await invoke('lock', { selection: selected, reviewedHash: reviewed.reviewedHash })).toEqual(expected)
+      expect(reads).toEqual([null, 'n02-page-two', null, 'n02-page-two'])
+      expect(vi.mocked(kvs.set)).toHaveBeenCalledTimes(writesBefore)
+      return
+    }
     if (scenario !== 'eligible') {
       const reason = scenario === 'listed on boards with mismatched status mappings' ? 'mapping-mismatch' : 'destination-unverified'
       const expected = { state: 'incomplete', reasons: [reason] }
