@@ -270,14 +270,14 @@ it('reports the denied route in the development harness without a Jira payload',
 
 const siteBInstall = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494c96a1429'
 // Board filters, project ID, status mappings and listed sprint IDs/origins reflect the SER reads.
-// Direct sprint response bodies and HTTP 200 statuses model contract-compliant reads.
+// The direct sprint IDs, names, states, origins and HTTP 200 statuses also reflect the SER reads.
 // Issue IDs, metadata and response envelopes are modeled.
 const serSelection = { boardIds: ['216', '217'], activeSprintId: '5257', destinationSprintId: '5260' } as const
 const serBoardPath = '/rest/agile/1.0/board'
 const serSprintPath = '/rest/agile/1.0/sprint'
 const serIssuePath = '/sprint/5257/issue'
-const serActive = { id: 5257, name: 'SER active', state: 'active', originBoardId: 216 }
-const serFuture = { id: 5260, name: 'SER future', state: 'future', originBoardId: 216 }
+const serActive = { id: 5257, name: 'SER Sprint 1', state: 'active', originBoardId: 216 }
+const serFuture = { id: 5260, name: 'SER Sprint 4', state: 'future', originBoardId: 216 }
 const serLabel = 'sprint-exit-mobile'
 const serBroadFilter = { id: 10238, jql: 'project = SER' }
 const serMobileFilter = { id: 10239, jql: 'project = SER AND labels = ' + serLabel }
@@ -345,7 +345,9 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
   const reads = modelSerJira()
   vi.mocked(kvs.set).mockClear()
   expect(await callSerResolver('listChoices')).toMatchObject({
-    state: 'ready', activeSprints: [{ id: '5257' }], futureSprints: [{ id: '5260' }],
+    state: 'ready',
+    activeSprints: [{ id: '5257', label: 'SER Sprint 1' }],
+    futureSprints: [{ id: '5260', label: 'SER Sprint 4' }],
   })
   expect(reads).toEqual(expect.arrayContaining([serSprintPath + '/5257', serSprintPath + '/5260']))
   expect(reads).not.toContain('/rest/software/1.0/sprint/5260/issue')
