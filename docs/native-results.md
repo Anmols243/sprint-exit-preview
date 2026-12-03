@@ -130,7 +130,7 @@ Production validation and the Task 7 release matrix remain open.
 
 ## Task 7 release evaluation
 
-Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. Production v3.0.0 is installed on Sites A and B. Sharing-link regeneration and a fresh shared-link install are open. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
+Candidate source revision: `1869f778f83ccded16f4b0da16eee827afd99773`. Production v3.0.0 is installed on Sites A and B. Sharing-link regeneration and the install-flow load check are complete. A fresh independent-site install is open. The earlier two closes and v4.5.0 verification replay are historical gate evidence. Run the 12 rows below on fresh fixtures for the authorized release evaluation. An AI evaluation audit is inapplicable because the predictor and verifier are deterministic.
 
 ### Sealed held-out fixtures
 
@@ -216,9 +216,10 @@ Use a new administrator on an independent disposable site with the shared produc
 
 | Gate | Status and evidence |
 | --- | --- |
-| Production installation and health | Earlier v2.1.0 scaffold health on two sites is recorded in the judge guide. Production v3.0.0 is live on Sites A and B. Production smoke **PASS** (preview `31829c52`, Match `aabb89e6`). Sharing-link regeneration and a fresh shared-link install are open. |
+| Production installation and health | Earlier v2.1.0 scaffold health on two sites is recorded in the judge guide. Production v3.0.0 is live on Sites A and B. Production smoke **PASS** (preview `31829c52`, Match `aabb89e6`). A fresh independent-site install remains **OPEN**. |
+| Judge sharing link | Regeneration **DONE** in Developer Console on 2026-12-03. Regeneration disabled the old link. The new link loaded the Sprint Exit **For Jira** install flow without error, with **Get app** and Sites A and B as choices. The check ended before any install, upgrade, or uninstall. |
 | Dec 9 board-dependent prediction and native agreement | Passed on both recorded Site B development closures. The summary-edit exercise did not change outcome inputs and the fixture rejected a legitimate status variation. Those limitations remain. |
-| Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. A new administrator's setup time, under-five-minute flow and comprehension answers remain pending. |
+| Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. The cold-admin trial remains **OPEN**, including setup time, the under-five-minute flow, and comprehension answers. |
 | Pre-close UI and permission checks | Historical happy, zero-difference, stale retry and retained-detail suppression checks are recorded above. N01 and N03–N06 **PASS** on both production sites. N02 **PASS** in the harness. Live N02 remains **OPEN** on both sites. |
 | Post-close verification | Task 6 live acceptance passed on both stored predictions with automatic Jira evidence. Native rendered accessibility was outside that replay. |
 | Destination eligibility on fresh sites and fixtures | **Passed on Site B development v4.6.0.** The standard resolver passed a fresh-fixture review, lock, native close and automatic verification. See the fresh-fixture acceptance above. Production smoke passed. See the closure matrix for the 10 reported passes and two blocked same-name cases. |
@@ -226,3 +227,5 @@ Use a new administrator on an independent disposable site with the shared produc
 | Incumbent check | DiViM vendor documentation review recorded. Hands-on prospective comparison and competitive conclusion remain pending. |
 | Release checks | At candidate source `1869f77`, `npm test` passed 171 tests and `npm run typecheck` passed. `forge lint --environment production` exited 1 with `MAJOR_VERSION_RULE` for scope modification (0 errors, 0 warnings, 1 approval). For the deployed revision `1287da8`, production Forge lint with `--approve MAJOR_VERSION_RULE` subsequently reported no issues. |
 | Feature freeze and package | Dec 15 freeze, under-five-minute demo, distribution/privacy review on the final stored-data build and any later authorized release activity remain pending. Dec 18 is the plan target for eligible submission only. |
+
+The reported Developer Console settings at regeneration were **Sharing with anyone**, Company/Department **Sprint Exit**, support at [Anmols243 on GitHub](https://github.com/Anmols243), a privacy-policy gist present, and **Stores personal data? No**. The console showed the production deployment at **2026-11-28 15:12:47 UTC**. The privacy declaration still needs the final stored-data review.
