@@ -269,29 +269,31 @@ it('reports the denied route in the development harness without a Jira payload',
 })
 
 const siteBInstall = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494c96a1429'
-// Only the board IDs, filter IDs, active sprint ID and issue roles come from
-// the incident description. The other IDs, origins and Jira payloads are synthetic.
-const serSelection = { boardIds: ['216', '217'], activeSprintId: '5257', destinationSprintId: '9000' } as const
+// Board filters, project ID, status mappings and listed sprint IDs/origins reflect the SER reads.
+// Direct sprint response bodies and HTTP 200 statuses model contract-compliant reads.
+// Issue IDs, metadata and response envelopes are modeled.
+const serSelection = { boardIds: ['216', '217'], activeSprintId: '5257', destinationSprintId: '5260' } as const
 const serBoardPath = '/rest/agile/1.0/board'
 const serSprintPath = '/rest/agile/1.0/sprint'
 const serIssuePath = '/sprint/5257/issue'
-const serActive = { id: 5257, name: 'SER active', state: 'active', originBoardId: 217 }
-const serFuture = { id: 9000, name: 'SER future', state: 'future', originBoardId: 217 }
-const serLabel = 'modeled-mobile'
-const serFilter = { id: 10238, jql: 'project = SER AND labels = ' + serLabel + ' ORDER BY Rank ASC' }
+const serActive = { id: 5257, name: 'SER active', state: 'active', originBoardId: 216 }
+const serFuture = { id: 5260, name: 'SER future', state: 'future', originBoardId: 216 }
+const serLabel = 'sprint-exit-mobile'
+const serBroadFilter = { id: 10238, jql: 'project = SER' }
+const serMobileFilter = { id: 10239, jql: 'project = SER AND labels = ' + serLabel }
 const serPage = (values: unknown[]) => ({ startAt: 0, isLast: true, values })
 
 function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue = false) {
-  const project = { id: '9001', key: 'SER', style: 'classic', projectTypeKey: 'software' }
+  const project = { id: '10214', key: 'SER', style: 'classic', projectTypeKey: 'software' }
   const issues = [1, 2, 3, 4].map(number => ({
     id: String(9010 + number),
     key: 'SER-' + number,
     fields: {
       labels: number !== 2 || labelSecondIssue ? [serLabel] : [],
       project,
-      sprint: number === 4 ? serFuture : serActive,
+      sprint: number === 4 ? { id: 5260, name: serFuture.name, state: 'future', boardId: 216 } : serActive,
       issuetype: { id: '90', subtask: false },
-      status: number === 3 ? { id: '30', name: 'Done' } : { id: '10', name: 'To Do' },
+      status: number === 3 ? { id: '10002', name: 'Done' } : { id: '10000', name: 'To Do' },
       subtasks: [],
     },
   }))
@@ -300,22 +302,23 @@ function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue 
   const issuePage = (rows: typeof issues) => ({ issues: rows, isLast: true })
   const boards = serSelection.boardIds.map(id => ({ id, name: 'SER board ' + id, type: 'scrum' }))
   const columns = [
-    { name: 'To Do', statuses: [{ id: '10' }] },
-    { name: 'Done', statuses: [{ id: '30' }] },
+    { name: 'To Do', statuses: [{ id: '10000' }] },
+    { name: 'In Progress', statuses: [{ id: '3' }] },
+    { name: 'Done', statuses: [{ id: '10002' }] },
   ]
   const responses: Record<string, unknown> = {
     [serBoardPath]: serPage(boards),
     [serSprintPath + '/5257']: serActive,
-    [serSprintPath + '/9000']: serFuture,
-    ['/rest/api/3/filter/10238']: serFilter,
-    ['/rest/api/3/filter/10239']: { id: 10239, jql: 'project = SER ORDER BY Rank ASC' },
+    [serSprintPath + '/5260']: serFuture,
+    ['/rest/api/3/filter/10238']: serBroadFilter,
+    ['/rest/api/3/filter/10239']: serMobileFilter,
     ['/rest/api/3/issuetype/90']: { id: '90', hierarchyLevel: 0, subtask: false },
     ['/rest/software/1.0' + serIssuePath]: issuePage(activeIssues),
-    ['/rest/software/1.0/sprint/9000/issue']: issuePage(issues.filter(issue => issue.fields.sprint === serFuture)),
+    ['/rest/software/1.0/sprint/5260/issue']: issuePage(issues.filter(issue => issue.fields.sprint.id === serFuture.id)),
   }
   for (const [index, board] of boards.entries()) {
     const path = serBoardPath + '/' + board.id
-    const isMobile = board.id === '216'
+    const isMobile = board.id === '217'
     responses[path] = board
     responses[path + '/project/full'] = [project]
     responses[path + '/configuration'] = { ...board, filter: { id: 10238 + index }, columnConfig: { columns } }
@@ -339,11 +342,13 @@ function callSerResolver(functionKey: string, payload: unknown = serSelection) {
 }
 
 it('reviews the modeled SER split through the standard resolver and rejects its old hash after an eligible membership edit', async () => {
-  modelSerJira()
+  const reads = modelSerJira()
   vi.mocked(kvs.set).mockClear()
   expect(await callSerResolver('listChoices')).toMatchObject({
-    state: 'ready', activeSprints: [{ id: '5257' }], futureSprints: [{ id: '9000' }],
+    state: 'ready', activeSprints: [{ id: '5257' }], futureSprints: [{ id: '5260' }],
   })
+  expect(reads).toEqual(expect.arrayContaining([serSprintPath + '/5257', serSprintPath + '/5260']))
+  expect(reads).not.toContain('/rest/software/1.0/sprint/5260/issue')
   const reviewed = await callSerResolver('review') as ReviewReply
   expect(reviewed).toMatchObject({
     state: 'ready', reviewedHash: expect.stringMatching(/^[0-9a-f]{64}$/),
@@ -362,11 +367,14 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
 
 it.each([
   ['a project IN clause in one saved filter', '/rest/api/3/filter/10238', {
-    ...serFilter, jql: serFilter.jql.replace('project = SER', 'project IN (SER)'),
+    ...serBroadFilter, jql: serBroadFilter.jql.replace('project = SER', 'project IN (SER)'),
   }],
   ['the future sprint missing from one board list', serBoardPath + '/216/sprint', serPage([serActive])],
-  ['the direct future sprint origin differing from both board lists', serSprintPath + '/9000', {
-    ...serFuture, originBoardId: 216,
+  ['a direct future sprint response with only an issue-style boardId', serSprintPath + '/5260', {
+    id: serFuture.id, name: serFuture.name, state: serFuture.state, boardId: 216,
+  }],
+  ['the direct future sprint origin differing from both board lists', serSprintPath + '/5260', {
+    ...serFuture, originBoardId: 217,
   }],
 ] as const)('returns destination-unverified for modeled SER with %s', async (_, path, body) => {
   const reads = modelSerJira({ [path]: body })
