@@ -98,6 +98,34 @@ async function mountPage() {
   return { page, select, change, button, click, editId, tables }
 }
 
+test('keeps the third catalog board selectable after a pair-specific choice response', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  const catalog = [...boardChoices, { id: '23', label: 'Platform' }]
+  mockedInvoke.mockImplementation((method, payload: ChoiceInput) => {
+    if (method !== 'listChoices') throw new Error('Unexpected invocation: ' + method)
+    return Promise.resolve({
+      ...phasedChoices(payload),
+      boards: payload.boardIds ? catalog.filter(board => payload.boardIds?.includes(board.id)) : catalog,
+    })
+  })
+  const { page, select, change } = await mountPage()
+
+  try {
+    await change('first-board', '21')
+    await change('second-board', '22')
+    await change('active-sprint', '107')
+    await change('destination-sprint', '108')
+    await change('second-board', '23')
+
+    expect(mockedInvoke).toHaveBeenLastCalledWith('listChoices', { boardIds: ['21', '23'] })
+    expect(select('active-sprint').props.value).toBeNull()
+    expect(select('destination-sprint').props.value).toBeNull()
+  } finally {
+    await act(async () => { page.unmount() })
+    mockedInvoke.mockReset()
+  }
+})
+
 test('discards pending choices, reviews, locks, and opens after leaving and returning to their input', async () => {
   const mockedInvoke = vi.mocked(invoke)
   const obsoleteChoices = Promise.withResolvers<ChoiceResult>()

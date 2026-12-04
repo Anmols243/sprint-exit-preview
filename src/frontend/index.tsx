@@ -519,7 +519,10 @@ export function App() {
     if (choiceRequest.current !== request) return
     choiceRequest.current = null
     if (reply.state === 'ready') {
-      setChoices({ boards: reply.boards, activeSprints: reply.activeSprints, futureSprints: reply.futureSprints, pending: false })
+      setChoices(current => ({
+        boards: input.boardIds ? current.boards : reply.boards,
+        activeSprints: reply.activeSprints, futureSprints: reply.futureSprints, pending: false,
+      }))
     } else {
       setChoices(current => reply.state === 'unavailable'
         ? { ...emptyChoices, failure: reply } : { ...current, pending: false, failure: reply })

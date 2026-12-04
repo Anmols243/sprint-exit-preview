@@ -432,13 +432,13 @@ export async function listChoices(
         (activeSprintId && !scopedPair))) incomplete('destination-unverified')
 
     const { read, proves } = boundedReader(get)
-    const boards = await discoverBoards(read, evidence, scope?.boardIds)
+    const fromCallerReads = evidence.destinationFromCallerReads === true
+    const boards = await discoverBoards(read, evidence, scope?.boardIds ?? (fromCallerReads ? boardIds : undefined))
     const activeSprints: Choice[] = []
     const futureSprints: Choice[] = []
     if (!boardIds) return { state: 'ready', boards, activeSprints, futureSprints }
 
     const [first, second] = boardIds
-    const fromCallerReads = evidence.destinationFromCallerReads === true
     const [firstBoard, secondBoard, sprints] = await Promise.all([
       readBoard(read, first, evidence), readBoard(read, second, evidence),
       sharedSprints(read, boardIds, scope || fromCallerReads ? readListedSprint : readSprint,

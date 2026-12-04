@@ -391,8 +391,19 @@ it.each([
   expect(reads).not.toContain('/rest/software/1.0' + serIssuePath)
 })
 
-it('returns destination-unverified when repeated board discovery uses the last read before SER destination verification', async () => {
-  // Model a larger Jira site. Site B's discoverable board count is unverified.
+it.each([
+  ['missing from the board list', []],
+  ['listed as Kanban', [{ id: '217', name: 'SER board 217', type: 'kanban' }]],
+])('rejects selected SER boards when one is %s', async (_, otherRows) => {
+  modelSerJira({
+    [serBoardPath]: serPage([{ id: '216', name: 'SER board 216', type: 'scrum' }, ...otherRows]),
+  })
+  expect(await callSerResolver('listChoices', { boardIds: serSelection.boardIds }))
+    .toEqual({ state: 'incomplete', reasons: ['board-scope-unverified'] })
+})
+
+it('lists all 43 boards and verifies the SER destination within the selected pair read budget', async () => {
+  // Model all 43 visible Scrum boards requiring direct project corroboration.
   const extraBoards = Array.from({ length: 41 }, (_, index) => ({
     id: 300 + index, name: 'Extra board ' + index, type: 'scrum',
   }))
@@ -402,16 +413,31 @@ it('returns destination-unverified when repeated board discovery uses the last r
   ]))
   overrides[serBoardPath] = serPage([...serBoards, ...extraBoards])
 
+  const listedBoards = [...serBoards, ...extraBoards].map(board => ({ id: String(board.id), label: board.name }))
+  modelSerJira(overrides)
+  expect(await callSerResolver('listChoices', {})).toEqual({
+    state: 'ready', boards: listedBoards, activeSprints: [], futureSprints: [],
+  })
+
   modelSerJira(overrides)
   expect(await callSerResolver('listChoices', { boardIds: serSelection.boardIds })).toMatchObject({
     state: 'ready', activeSprints: [{ id: '5257' }],
   })
 
   const reads = modelSerJira(overrides)
-  expect(await callSerResolver('listChoices')).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
-  expect(reads).toHaveLength(100)
-  expect(reads.at(-1)).toBe(serSprintPath + '/5257')
-  expect(reads).not.toContain(serSprintPath + '/5260')
+  expect(await callSerResolver('listChoices')).toMatchObject({
+    state: 'ready',
+    boards: listedBoards.slice(0, 2),
+    activeSprints: [{ id: '5257', label: 'SER Sprint 1' }],
+    futureSprints: [{ id: '5260', label: 'SER Sprint 4' }],
+  })
+  expect(reads.length).toBeLessThan(100)
+  expect(reads).toEqual(expect.arrayContaining([
+    serBoardPath + '/216/project/full', serBoardPath + '/217/project/full', serProjectPath,
+    '/rest/api/3/filter/10238', '/rest/api/3/filter/10239', serSprintPath + '/5257', serSprintPath + '/5260',
+  ]))
+  expect(reads.some(path => extraBoards.some(board => path.startsWith(serBoardPath + '/' + board.id + '/'))))
+    .toBe(false)
 })
 
 const siteBSelection = { boardIds: ['181', '180'], activeSprintId: '5208', destinationSprintId: '5209' } as const
