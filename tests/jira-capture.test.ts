@@ -313,8 +313,7 @@ function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue 
     [serSprintPath + '/5260']: serFuture,
     ['/rest/api/3/filter/10238']: serBroadFilter,
     ['/rest/api/3/filter/10239']: serMobileFilter,
-    // Model successful company-managed corroboration until the direct project read is available.
-    [serProjectPath]: { ...serBoardProject, style: 'classic' },
+    [serProjectPath]: { ...serBoardProject, style: 'classic', simplified: false },
     ['/rest/api/3/issuetype/90']: { id: '90', hierarchyLevel: 0, subtask: false },
     ['/rest/software/1.0' + serIssuePath]: issuePage(activeIssues),
     ['/rest/software/1.0/sprint/5260/issue']: issuePage(issues.filter(issue => issue.fields.sprint.id === serFuture.id)),
@@ -390,6 +389,29 @@ it.each([
   expect(reviewed).toEqual(expected)
   expect(toPreviewView(reviewed)).toEqual({ state: 'incomplete', changedRows: [], allRows: [], canLock: false })
   expect(reads).not.toContain('/rest/software/1.0' + serIssuePath)
+})
+
+it('returns destination-unverified when repeated board discovery uses the last read before SER destination verification', async () => {
+  // Model a larger Jira site. Site B's discoverable board count is unverified.
+  const extraBoards = Array.from({ length: 41 }, (_, index) => ({
+    id: 300 + index, name: 'Extra board ' + index, type: 'scrum',
+  }))
+  const serBoards = serSelection.boardIds.map(id => ({ id, name: 'SER board ' + id, type: 'scrum' }))
+  const overrides = Object.fromEntries(extraBoards.map(board => [
+    serBoardPath + '/' + board.id + '/project/full', [serBoardProject],
+  ]))
+  overrides[serBoardPath] = serPage([...serBoards, ...extraBoards])
+
+  modelSerJira(overrides)
+  expect(await callSerResolver('listChoices', { boardIds: serSelection.boardIds })).toMatchObject({
+    state: 'ready', activeSprints: [{ id: '5257' }],
+  })
+
+  const reads = modelSerJira(overrides)
+  expect(await callSerResolver('listChoices')).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
+  expect(reads).toHaveLength(100)
+  expect(reads.at(-1)).toBe(serSprintPath + '/5257')
+  expect(reads).not.toContain(serSprintPath + '/5260')
 })
 
 const siteBSelection = { boardIds: ['181', '180'], activeSprintId: '5208', destinationSprintId: '5209' } as const
