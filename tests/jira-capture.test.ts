@@ -269,7 +269,7 @@ it('reports the denied route in the development harness without a Jira payload',
 })
 
 const siteBInstall = 'ari:cloud:jira::site/cc73337f-72d6-46b8-80ce-3494c96a1429'
-// Board filters, project ID, status mappings and listed sprint IDs/origins reflect the SER reads.
+// Board filters, project rows, status mappings and listed sprint IDs/origins reflect the SER reads.
 // The direct sprint IDs, names, states, origins and HTTP 200 statuses also reflect the SER reads.
 // Issue IDs, metadata and response envelopes are modeled.
 const serSelection = { boardIds: ['216', '217'], activeSprintId: '5257', destinationSprintId: '5260' } as const
@@ -281,16 +281,17 @@ const serFuture = { id: 5260, name: 'SER Sprint 4', state: 'future', originBoard
 const serLabel = 'sprint-exit-mobile'
 const serBroadFilter = { id: 10238, jql: 'project = SER' }
 const serMobileFilter = { id: 10239, jql: 'project = SER AND labels = ' + serLabel }
+const serBoardProject = { id: '10214', key: 'SER', projectTypeKey: 'software' }
+const serProjectPath = '/rest/api/3/project/' + serBoardProject.id
 const serPage = (values: unknown[]) => ({ startAt: 0, isLast: true, values })
 
 function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue = false) {
-  const project = { id: '10214', key: 'SER', style: 'classic', projectTypeKey: 'software' }
   const issues = [1, 2, 3, 4].map(number => ({
     id: String(9010 + number),
     key: 'SER-' + number,
     fields: {
       labels: number !== 2 || labelSecondIssue ? [serLabel] : [],
-      project,
+      project: serBoardProject,
       sprint: number === 4 ? { id: 5260, name: serFuture.name, state: 'future', boardId: 216 } : serActive,
       issuetype: { id: '90', subtask: false },
       status: number === 3 ? { id: '10002', name: 'Done' } : { id: '10000', name: 'To Do' },
@@ -312,6 +313,8 @@ function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue 
     [serSprintPath + '/5260']: serFuture,
     ['/rest/api/3/filter/10238']: serBroadFilter,
     ['/rest/api/3/filter/10239']: serMobileFilter,
+    // Model successful company-managed corroboration until the direct project read is available.
+    [serProjectPath]: { ...serBoardProject, style: 'classic' },
     ['/rest/api/3/issuetype/90']: { id: '90', hierarchyLevel: 0, subtask: false },
     ['/rest/software/1.0' + serIssuePath]: issuePage(activeIssues),
     ['/rest/software/1.0/sprint/5260/issue']: issuePage(issues.filter(issue => issue.fields.sprint.id === serFuture.id)),
@@ -320,7 +323,7 @@ function modelSerJira(overrides: Record<string, unknown> = {}, labelSecondIssue 
     const path = serBoardPath + '/' + board.id
     const isMobile = board.id === '217'
     responses[path] = board
-    responses[path + '/project/full'] = [project]
+    responses[path + '/project/full'] = [serBoardProject]
     responses[path + '/configuration'] = { ...board, filter: { id: 10238 + index }, columnConfig: { columns } }
     responses[path + '/sprint'] = serPage([serActive, serFuture])
     responses['/rest/software/1.0/board/' + board.id + serIssuePath] = issuePage(isMobile ? mobileIssues : activeIssues)
@@ -349,7 +352,7 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
     activeSprints: [{ id: '5257', label: 'SER Sprint 1' }],
     futureSprints: [{ id: '5260', label: 'SER Sprint 4' }],
   })
-  expect(reads).toEqual(expect.arrayContaining([serSprintPath + '/5257', serSprintPath + '/5260']))
+  expect(reads).toEqual(expect.arrayContaining([serProjectPath, serSprintPath + '/5257', serSprintPath + '/5260']))
   expect(reads).not.toContain('/rest/software/1.0/sprint/5260/issue')
   const reviewed = await callSerResolver('review') as ReviewReply
   expect(reviewed).toMatchObject({
@@ -368,6 +371,7 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
 })
 
 it.each([
+  ['a direct project response that also omits style', serProjectPath, serBoardProject],
   ['a project IN clause in one saved filter', '/rest/api/3/filter/10238', {
     ...serBroadFilter, jql: serBroadFilter.jql.replace('project = SER', 'project IN (SER)'),
   }],
