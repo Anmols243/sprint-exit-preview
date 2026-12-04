@@ -195,7 +195,7 @@ Run every case on both release installs with the licensed fixture caller and an 
 
 ### SER destination eligibility follow-up
 
-**HOLD.** On Site B production v3.0.0, the reported SER trial used boards `216` and `217`, filters `10238` and `10239`, and active sprint `5257`. SER-1 was labeled To Do, SER-2 was unlabeled To Do, SER-3 was labeled Done, and SER-4 was the labeled future-sprint anchor. Selecting the active sprint returned **Incomplete** (`destination-unverified`), with destination selection, Review, and Lock disabled. The active sprint was left open.
+**PASS on Site B production v3.1.0.** The original v3.0.0 trial used boards `216` and `217`, filters `10238` and `10239`, and active sprint `5257`. SER-1 was labeled To Do, SER-2 was unlabeled To Do, SER-3 was labeled Done, and SER-4 was the labeled future-sprint anchor. Selecting the active sprint returned **Incomplete** (`destination-unverified`), with destination selection, Review, and Lock disabled. The active sprint was left open.
 
 The standard resolver checks destination eligibility during `listChoices`, before it reads issue membership for a comparison. F01 and F02 passed with the planned narrow/broad filter pair and the same split-membership pattern. H04 passed with all active issues on both boards. The reported passes establish those outcomes. The trial matrix has no caller-scoped response records for a field-by-field comparison with SER.
 
@@ -215,7 +215,9 @@ The affected session's direct project read returned successful JSON with `id: "1
 
 The same Site B caller's board discovery response reports `total: 43`, `isLast: true`, and 43 values. The browser view did not expose the numeric HTTP status. The regression fixture uses that count and models each board as requiring a project read plus direct project corroboration, consistent with the two observed SER boards. Before the change, the board-pair selection offered `5257`. After selection, the 100th Jira read verified `5257` and the resolver could not request `5260`. The chooser returned `destination-unverified` with no destination choices. The full per-board call cost of the deployed invocation was outside the live evidence.
 
-The local fix keeps the full board list for the picker. After a pair is selected, the resolver verifies only those boards' project scope and sprint choices. Both boards still need to appear in Jira's Scrum board list, and the filter, sprint listing, and direct sprint checks remain required. In the 43-board regression, the chooser now offers **SER Sprint 4** (`5260`), and the UI still allows switching to another board from the original list. A live retest needs a separately authorized deployment.
+The fix keeps the full board list for the picker. After a pair is selected, the resolver verifies only those boards' project scope and sprint choices. Both boards still need to appear in Jira's Scrum board list, and the filter, sprint listing, and direct sprint checks remain required. In the 43-board regression, the chooser now offers **SER Sprint 4** (`5260`), and the UI still allows switching to another board from the original list. The seven approved SER commits were pushed by fast-forward to `main` at `7f5c7c82dccfab6534f6ebcb5793f3b3a3a6f953`. Forge deployed production v3.1.0 on 2026-12-04 at 07:45:48 UTC.
+
+During the reported Site B live retest on **2026-12-04, 07:54–07:56 UTC**, destination `5260` was selectable and the comparison returned **Ready**. SER-2 was predicted to move to the destination from All Engineering and return to the backlog from Mobile. After the `sprint-exit-mobile` label was added to SER-2, attempting to lock the old review returned **Stale**. Refreshing returned **Ready** with zero differences. **SER Sprint 1** (`5257`) was left open.
 
 ### Native baseline benchmark
 
