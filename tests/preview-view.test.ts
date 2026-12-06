@@ -8,6 +8,7 @@ import type { LockReply, OpenReply, ReviewReply } from '../src/index'
 import type { ChoiceInput } from '../src/jira/capture'
 import { predict } from '../src/preview/predict'
 import type { Capture, ChoiceResult } from '../src/preview/types'
+import type { ObservationView, RecordVerificationReply } from '../src/verification/record'
 import { fixtureCapture } from './fixtures/shared-sprint'
 
 vi.mock('@forge/bridge', () => {
@@ -16,9 +17,10 @@ vi.mock('@forge/bridge', () => {
 })
 vi.mock('@forge/react', () => ({
   default: { render: vi.fn() },
-  Button: 'Button', DynamicTable: 'DynamicTable', Heading: 'Heading', Inline: 'Inline',
-  Label: 'Label', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
+  Box: 'Box', Button: 'Button', DynamicTable: 'DynamicTable', Heading: 'Heading', Inline: 'Inline',
+  Label: 'Label', LoadingButton: 'LoadingButton', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
   Strong: 'Strong', Text: 'Text', Textfield: 'Textfield',
+  xcss: (styles: unknown) => styles,
 }))
 
 const demoReply = {
@@ -95,7 +97,9 @@ async function mountPage() {
     await act(async () => { page.root.findByType('Textfield').props.onChange({ target: { value } }) })
   }
   const tables = () => page.root.findAllByType('DynamicTable')
-  return { page, select, change, button, click, editId, tables }
+  const statusRegions = () => page.root.findAllByType('Box').filter(box => box.props.role === 'status')
+  const announcements = () => statusRegions().map(box => box.findByType('Text').props.children)
+  return { page, select, change, button, click, editId, tables, statusRegions, announcements }
 }
 
 test('keeps the third catalog board selectable after a pair-specific choice response', async () => {
@@ -143,11 +147,14 @@ test('discards pending choices, reviews, locks, and opens after leaving and retu
     if (method === 'open') return open.promise
     throw new Error('Unexpected invocation: ' + method)
   })
-  const { page, select, change, button, click, editId, tables } = await mountPage()
+  const { page, select, change, button, click, editId, tables, announcements, statusRegions } = await mountPage()
 
   try {
+    const [status] = statusRegions()
+    expect(status).toBeDefined()
     await change('first-board', '21')
     await change('second-board', '22')
+    expect(announcements()).toEqual(['Loading Jira choices…'])
     await change('second-board', null)
     await change('second-board', '22')
     await act(async () => { obsoleteChoices.resolve({
@@ -158,25 +165,32 @@ test('discards pending choices, reviews, locks, and opens after leaving and retu
     await change('destination-sprint', '108')
 
     await click('Review comparison')
+    expect(announcements()).toEqual(['Reviewing Jira inputs…'])
     expect(button('Lock preview').props.isDisabled).toBe(true)
     await change('destination-sprint', null)
     await change('destination-sprint', '108')
     await act(async () => { review.resolve(demoReply) })
+    expect(announcements()).toEqual([''])
     expect(tables()).toHaveLength(0)
     expect(button('Lock preview').props.isDisabled).toBe(true)
 
     await click('Review comparison')
+    expect(statusRegions()[0]).toBe(status)
+    expect(announcements()).toEqual(['Ready to lock.'])
     expect(tables().map(table => table.props.rows.map(row => row.key))).toEqual([['10002'], ['10001', '10002', '10003']])
     await click('Lock preview')
+    expect(announcements()).toEqual(['Checking Jira inputs and locking the preview…'])
     expect(button('Lock preview').props.isDisabled).toBe(true)
     await change('destination-sprint', null)
     await change('destination-sprint', '108')
     await act(async () => { lock.resolve({ state: 'locked', id: 'old-lock', savedAt: '2026-11-27T13:00:00Z' }) })
+    expect(announcements()).toEqual([''])
     expect(JSON.stringify(page.toJSON())).not.toContain('old-lock')
     expect(tables()).toHaveLength(0)
 
     await editId('saved-preview')
     await click('Open saved preview')
+    expect(announcements()).toEqual(['Checking current Jira access to the saved preview…'])
     expect(button('Lock preview').props.isDisabled).toBe(true)
     await editId('other-preview')
     await editId('saved-preview')
@@ -207,7 +221,7 @@ test('shows zero differences after locking and reopening only complete predictio
       ...zeroCapture,
       issues: zeroCapture.issues.map(issue => issue.id === '10001' ? { ...issue, hasRelevantSubtasks: true } : issue),
     }),
-  }]
+  }, { state: 'incomplete', reasons: ['page-failed'] }]
   mockedInvoke.mockImplementation((method, payload) => {
     if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
     if (method === 'review') return Promise.resolve(reviewed.shift())
@@ -215,7 +229,7 @@ test('shows zero differences after locking and reopening only complete predictio
     if (method === 'open') return Promise.resolve(openReplies.shift())
     throw new Error('Unexpected invocation: ' + method)
   })
-  const { page, change, button, click, editId, tables } = await mountPage()
+  const { page, change, button, click, editId, tables, announcements } = await mountPage()
   const zeroIsVisible = () => page.root.findAllByType('Text')
     .some(text => text.props.children === 'No visible issue changes destination.')
   const message = () => page.root.findByType('SectionMessage').props.title
@@ -229,6 +243,7 @@ test('shows zero differences after locking and reopening only complete predictio
     expect(zeroIsVisible()).toBe(true)
     await click('Lock preview')
     expect(message()).toBe('Preview locked')
+    expect(announcements()).toEqual(['Preview locked.'])
     expect(zeroIsVisible()).toBe(true)
 
     await editId(id)
@@ -240,13 +255,24 @@ test('shows zero differences after locking and reopening only complete predictio
     }
     await click('Open saved preview')
     expect(message()).toBe('Unavailable')
+    expect(announcements()).toEqual([
+      'Unavailable. Check your Jira access and confirm that the saved preview belongs to your account if you are opening one.',
+    ])
     expect(zeroIsVisible()).toBe(false)
     expect(tables()).toHaveLength(0)
 
     await click('Review comparison')
     expect(message()).toBe('Incomplete')
+    expect(announcements()).toEqual([
+      'Incomplete. Some issues have unsupported types, subtasks, or status evidence. Review the affected rows and resolve their limitations in Jira before trying again.',
+    ])
     expect(tables()[0].props.caption).toBe('All validated rows')
     expect(zeroIsVisible()).toBe(false)
+    expect(button('Lock preview').props.isDisabled).toBe(true)
+
+    await click('Review comparison')
+    expect(announcements()).toEqual(['Incomplete. A Jira page could not be read. Try again.'])
+    expect(tables()).toHaveLength(0)
     expect(button('Lock preview').props.isDisabled).toBe(true)
   } finally {
     await act(async () => { page?.unmount() })
@@ -263,7 +289,7 @@ test('shows a refused stale lock as changed inputs and requires a new review', a
     if (method === 'lock') return Promise.resolve({ state: 'stale', reason: 'inputs-changed' } satisfies LockReply)
     throw new Error('Unexpected invocation: ' + method)
   })
-  const { page, change, button, click, tables } = await mountPage()
+  const { page, change, button, click, tables, announcements } = await mountPage()
   try {
     await change('first-board', '21')
     await change('second-board', '22')
@@ -272,6 +298,9 @@ test('shows a refused stale lock as changed inputs and requires a new review', a
     await click('Review comparison')
     await click('Lock preview')
 
+    expect(announcements()).toEqual([
+      'Preview was not locked. Stale preview. Jira inputs changed. Review the current comparison before locking a new preview.',
+    ])
     expect(page.root.findByType('SectionMessage').props.title).toBe('Stale preview')
     expect(page.root.findAllByType('Text').map(text => text.props.children))
       .toContain('Jira inputs changed. Review the current comparison before locking a new preview.')
@@ -281,6 +310,68 @@ test('shows a refused stale lock as changed inputs and requires a new review', a
     expect(button('Lock preview').props.isDisabled).toBe(false)
   } finally {
     await act(async () => { page?.unmount() })
+    mockedInvoke.mockReset()
+  }
+})
+
+test('announces verification progress and reauthorized results without record details', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  const saved = {
+    state: 'closed', id: 'saved-preview', savedAt: '2026-11-27T13:00:00Z',
+    selection: demoReply.selection, boardLabels: demoReply.boardLabels, prediction: demoReply.prediction,
+  } satisfies OpenReply
+  let observation: ObservationView | undefined
+  let recording = Promise.withResolvers<RecordVerificationReply>()
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'open') return Promise.resolve({
+      ...saved, verification: observation ? [{ boardId: '21', latest: observation }] : [],
+    })
+    if (method === 'recordVerification') return recording.promise
+    throw new Error('Unexpected invocation: ' + method)
+  })
+  const { page, change, click, editId, announcements, statusRegions } = await mountPage()
+
+  try {
+    await editId(saved.id)
+    await click('Open saved preview')
+    await change('verification-board', '21')
+    const [, region] = statusRegions()
+    expect(region).toBeDefined()
+    expect(announcements().at(-1)).toBe('')
+
+    const results = [
+      ['pending', 'Verification Pending. Jira evidence is incomplete or still changing. Recheck outcomes when more evidence is available.'],
+      ['match', 'Verification Match. The observed outcomes match the saved prediction.'],
+      ['mismatch', 'Verification Mismatch. Settled Jira observations differ from the saved prediction. Review the differences below.'],
+    ] as const
+    for (const [state, expected] of results) {
+      recording = Promise.withResolvers<RecordVerificationReply>()
+      await act(async () => { page.root.findByType('LoadingButton').props.onClick() })
+      expect(announcements().at(-1)).toBe('Checking Jira outcomes…')
+      const result = { state, missingIds: [], unexpectedIds: [], changed: [] }
+      observation = {
+        verificationId: 'observation-' + state, observedAt: saved.savedAt, references: ['report details'],
+        result, observed: [{ issueId: '10001', outcome: 'destination' }],
+      }
+      await act(async () => { recording.resolve({ verificationId: observation!.verificationId, result }) })
+      expect(statusRegions()[1]).toBe(region)
+      expect(announcements().at(-1)).toBe(expected)
+    }
+
+    recording = Promise.withResolvers<RecordVerificationReply>()
+    await act(async () => { page.root.findByType('LoadingButton').props.onClick() })
+    await change('verification-board', '22')
+    await act(async () => { recording.resolve({ state: 'unavailable', reason: 'access' }) })
+    expect(announcements().at(-1)).toBe('')
+
+    recording = Promise.withResolvers<RecordVerificationReply>()
+    await act(async () => { page.root.findByType('LoadingButton').props.onClick() })
+    await act(async () => { recording.resolve({ state: 'unavailable', reason: 'access' }) })
+    expect(announcements()).toEqual(['Unavailable. Check your Jira access and reopen the saved preview.'])
+    expect(page.root.findAllByType('DynamicTable')).toHaveLength(0)
+  } finally {
+    await act(async () => { page.unmount() })
     mockedInvoke.mockReset()
   }
 })

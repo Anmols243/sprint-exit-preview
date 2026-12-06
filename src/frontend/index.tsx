@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { makeInvoke } from '@forge/bridge'
 import ForgeReconciler, {
-  Button, DynamicTable, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield,
+  Box, Button, DynamicTable, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield, xcss,
 } from '@forge/react'
 import type { LockReply, OpenReply, PreviewResolver, ReviewReply } from '../index'
 import type { ChoiceInput } from '../jira/capture'
@@ -29,6 +29,7 @@ type Capture = CaptureReply | { action: CaptureAction; reply?: undefined; failur
 const emptyDraft: Draft = { firstBoard: '', secondBoard: '', activeSprint: '', destinationSprint: '' }
 const emptyChoices: ChoiceState = { boards: [], activeSprints: [], futureSprints: [], pending: false }
 const requestFailed: Unavailable = { state: 'unavailable', reason: 'request-failed' }
+const loadingChoices = 'Loading Jira choices…'
 const actionMessage: Record<CaptureAction, string> = {
   review: 'Reviewing Jira inputs…',
   lock: 'Checking Jira inputs and locking the preview…',
@@ -104,33 +105,69 @@ function incompleteMessage(reasons: readonly string[]): string {
   return 'Required Jira data could not be verified. Check the board and sprint inputs, then try again.'
 }
 
-function CaptureFailure({ result, verification = false }: { result: Failure; verification?: boolean }) {
+function failureNotice(result: Failure, verification: boolean) {
   if (result.state === 'unavailable') {
     const accessCopy = verification
       ? 'Check your Jira access and reopen the saved preview.'
       : 'Check your Jira access and confirm that the saved preview belongs to your account if you are opening one.'
     const requestCopy = verification ? 'Could not check Jira outcomes. Try again.' : 'The request failed. Try again.'
-    return (
-      <SectionMessage title="Unavailable" appearance="error">
-        <Text>{result.reason === 'access' ? accessCopy : requestCopy}</Text>
-      </SectionMessage>
-    )
+    return { title: 'Unavailable', appearance: 'error', copy: result.reason === 'access' ? accessCopy : requestCopy } as const
   }
   if (result.state === 'stale') {
-    return (
-      <SectionMessage title="Stale preview" appearance="warning">
-        <Text>{verification
-          ? 'Reopen the saved preview to check its current Jira state.'
-          : result.reason === 'sprint-closed'
-            ? 'The sprint has closed. Open a previously saved preview to start verification.'
-            : 'Jira inputs changed. Review the current comparison before locking a new preview.'}</Text>
-      </SectionMessage>
-    )
+    const copy = verification
+      ? 'Reopen the saved preview to check its current Jira state.'
+      : result.reason === 'sprint-closed'
+        ? 'The sprint has closed. Open a previously saved preview to start verification.'
+        : 'Jira inputs changed. Review the current comparison before locking a new preview.'
+    return { title: 'Stale preview', appearance: 'warning', copy } as const
   }
+  return { title: 'Incomplete', appearance: 'warning', copy: incompleteMessage(result.reasons) } as const
+}
+
+function CaptureFailure({ result, verification = false }: { result: Failure; verification?: boolean }) {
+  const { title, appearance, copy } = failureNotice(result, verification)
   return (
-    <SectionMessage title="Incomplete" appearance="warning">
-      <Text>{incompleteMessage(result.reasons)}</Text>
+    <SectionMessage title={title} appearance={appearance}>
+      <Text>{copy}</Text>
     </SectionMessage>
+  )
+}
+
+function failureAnnouncement(result: Failure, verification = false): string {
+  if (result.state === 'incomplete') {
+    if (result.reasons.includes('page-failed')) return 'Incomplete. A Jira page could not be read. Try again.'
+    if (result.reasons.includes('mapping-mismatch')) return 'Incomplete. The boards have different status mappings. Choose boards with matching mappings.'
+    if (result.reasons.includes('membership-unverified')) return 'Incomplete. Jira issue membership could not be verified for both boards. Check the board filters and access.'
+  }
+  const { title, copy } = failureNotice(result, verification)
+  return `${title}. ${copy}`
+}
+
+function captureAnnouncement(choices: ChoiceState, capture?: Capture): string {
+  if (!capture) {
+    if (choices.pending) return loadingChoices
+    return choices.failure ? failureAnnouncement(choices.failure) : ''
+  }
+
+  const { action, reply } = capture
+  const prefix = action === 'lock' ? 'Preview was not locked. ' : ''
+  if (!reply) return capture.failure ? prefix + failureAnnouncement(capture.failure) : actionMessage[action]
+  switch (reply.state) {
+    case 'ready': return 'Ready to lock.'
+    case 'locked': return 'Preview locked.'
+    case 'fresh': return 'Saved preview is current.'
+    case 'closed': return 'Saved preview opened. Jira confirms the sprint is closed.'
+    default: return prefix + failureAnnouncement(reply, action === 'open' && capture.verificationFailure)
+  }
+}
+
+const announcementStyles = xcss({ width: '1px', height: '1px', overflow: 'hidden' })
+
+function StatusAnnouncement({ message }: { message: string }) {
+  return (
+    <Box role="status" xcss={announcementStyles}>
+      <Text as="span">{message}</Text>
+    </Box>
   )
 }
 
@@ -325,6 +362,10 @@ function ClosedVerification({ preview, onAccessFailure }: {
   const selected = boards.find(board => board.id === boardId)
   const boardLabel = selected ? choiceLabel(selected) : ''
   const saved = verification.find(item => item.boardId === boardId)
+  const message = saved && verificationMessages[saved.latest.result.state]
+  const announcement = pending ? 'Checking Jira outcomes…'
+    : failure ? failureAnnouncement(failure, true)
+    : message ? `Verification ${message.title}. ${message.copy}` : ''
   const previous = saved?.settledMismatch
   const issueIds = ids.trim().split(/[,\s]+/).filter(Boolean)
   const invalidIds = issueIds.length === 0 || issueIds.length > 200 ||
@@ -378,7 +419,10 @@ function ClosedVerification({ preview, onAccessFailure }: {
 
   return (
     <Stack space="space.200">
-      <Heading as="h3">Verify closed sprint</Heading>
+      <Box>
+        <StatusAnnouncement message={announcement} />
+        <Heading as="h3">Verify closed sprint</Heading>
+      </Box>
       <ChoiceSelect name="verification-board" label="Jira closing board" value={boardId}
         choices={boards}
         onChange={value => {
@@ -617,7 +661,10 @@ export function App() {
 
   return (
     <Stack space="space.300">
-      <Text>Expected outcomes use the Jira boards, sprints and issues visible to your account.</Text>
+      <Box>
+        <StatusAnnouncement message={captureAnnouncement(choices, capture)} />
+        <Text>Expected outcomes use the Jira boards, sprints and issues visible to your account.</Text>
+      </Box>
 
       <Stack space="space.150">
         <Heading as="h2">Compare sprint close paths</Heading>
@@ -633,7 +680,7 @@ export function App() {
         <ChoiceSelect name="destination-sprint" label="Destination sprint"
           choices={choices.futureSprints} value={destinationSprint} onChange={value => changeDraft('destinationSprint', value)} />
 
-        {choices.pending && <Text>Loading Jira choices…</Text>}
+        {choices.pending && <Text>{loadingChoices}</Text>}
         {choices.failure && <CaptureFailure result={choices.failure} />}
         {moreChoicesNeeded &&
           <SectionMessage title="More Jira choices needed" appearance="information">
