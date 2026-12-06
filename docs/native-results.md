@@ -193,6 +193,12 @@ Run every case on both release installs with the licensed fixture caller and an 
 | N05 sample, revoke one saved issue or filter after capture | Pending | A and B / L then restricted; separate account control | Pending | Reopen suppressed. No saved keys, IDs, counts or observation details. Restore permission and confirm authorized reopen. No closure. | **PASS** on both production sites (reported). | Pending | Pending |
 | N06 sample, recent status or membership edit after review | Pending | A and B / L | Pending | Old lock refused as Stale or Incomplete. Refresh from settled evidence. No closure. Check post-close Pending handling separately using the first verification observations for F01 and F02. Link those closure rows. | **PASS** on both production sites (reported). | Pending | Pending |
 
+### N02 live failure assessment
+
+On 2026-12-07, the assessment found no safe, deterministic way to make Jira return HTTP 500 specifically on page two for the deployed v3.3.0 app. Forge makes the continuation request server-side, beyond browser request interception. Permission changes cannot reliably isolate page two. The harness evidence stands, and live N02 remains **OPEN** on Sites A and B.
+
+An optional, separately authorized follow-up would use a compatible development installation and a disposable open sprint with 51 caller-visible issues. Let page one reach Jira normally and inject a single HTTP 500 only for that sprint's continuation request at the local tunnel transport boundary. Record the result as live-site fault injection. Production evidence would require an actual Jira continuation failure correlated with the app result. [Forge tunneling](https://developer.atlassian.com/platform/forge/tunneling/)
+
 ### SER destination eligibility follow-up
 
 **PASS on Site B production v3.1.0.** The original v3.0.0 trial used boards `216` and `217`, filters `10238` and `10239`, and active sprint `5257`. SER-1 was labeled To Do, SER-2 was unlabeled To Do, SER-3 was labeled Done, and SER-4 was the labeled future-sprint anchor. Selecting the active sprint returned **Incomplete** (`destination-unverified`), with destination selection, Review, and Lock disabled. The active sprint was left open.
