@@ -12,6 +12,8 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.tsx
+  - key: status-frame
+    path: dist/status-frame
 permissions:
   scopes:
     - storage:app

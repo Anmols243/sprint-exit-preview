@@ -18,6 +18,8 @@ npm run typecheck
 npm test
 ```
 
+Run `npm run build:status` before Forge lint or deploy. The build packages the bundled status Frame in `dist/status-frame`. Run `npm run test:status-browser` with `CHROMIUM_PATH` set to an Edge or Chromium executable to check the rendered live region.
+
 The tests cover Jira capture, deterministic predictions, and snapshot ownership, freshness, and reauthorization. Jira requests run with the caller's permissions. Saved previews use Forge KVS and are isolated by installation and owner. Sprint closure takes place in Jira.
 
 ## Project records

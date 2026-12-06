@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { makeInvoke } from '@forge/bridge'
+import { events, makeInvoke } from '@forge/bridge'
 import ForgeReconciler, {
-  Box, Button, DynamicTable, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield, xcss,
+  Button, DynamicTable, Frame, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield,
 } from '@forge/react'
 import type { LockReply, OpenReply, PreviewResolver, ReviewReply } from '../index'
 import type { ChoiceInput } from '../jira/capture'
@@ -10,6 +10,7 @@ import type {
 } from '../preview/types'
 import type { ObservationView, VerificationView } from '../verification/record'
 import { previewRows, toPreviewView } from './preview-view'
+import { statusEvents } from './status-frame/events'
 
 type Failure = Incomplete | Stale | Unavailable
 type ReadyReview = Extract<ReviewReply, { state: 'ready' }>
@@ -161,14 +162,33 @@ function captureAnnouncement(choices: ChoiceState, capture?: Capture): string {
   }
 }
 
-const announcementStyles = xcss({ width: '1px', height: '1px', overflow: 'hidden' })
-
 function StatusAnnouncement({ message }: { message: string }) {
-  return (
-    <Box role="status" xcss={announcementStyles}>
-      <Text as="span">{message}</Text>
-    </Box>
-  )
+  const latest = useRef('')
+  const ready = useRef(false)
+
+  useEffect(() => {
+    latest.current = message
+    if (ready.current) void events.emit(statusEvents.update, message).catch(() => {})
+  }, [message])
+
+  useEffect(() => {
+    let active = true
+    const subscription = events.on(statusEvents.ready, async () => {
+      if (!active) return
+      ready.current = true
+      await events.emit(statusEvents.update, latest.current).catch(() => {})
+    })
+    void subscription.then(() => {
+      if (active && !ready.current) return events.emit(statusEvents.probe)
+    }).catch(() => {})
+    return () => {
+      active = false
+      ready.current = false
+      void subscription.then(listener => listener.unsubscribe()).catch(() => {})
+    }
+  }, [])
+
+  return <Frame resource="status-frame" height="1px" />
 }
 
 const outcomes: Record<Decision['outcome'], string> = {
@@ -342,9 +362,10 @@ function VerificationObservation({ observation, rows, boardId, boardLabel, previ
   )
 }
 
-function ClosedVerification({ preview, onAccessFailure }: {
+function ClosedVerification({ preview, onAccessFailure, onStatus }: {
   preview: OpenedPreview
   onAccessFailure: (failure: Failure) => void
+  onStatus: (message: string) => void
 }) {
   const [boardId, setBoardId] = useState('')
   const [verification, setVerification] = useState<readonly VerificationView[]>(
@@ -366,6 +387,8 @@ function ClosedVerification({ preview, onAccessFailure }: {
   const announcement = pending ? 'Checking Jira outcomes…'
     : failure ? failureAnnouncement(failure, true)
     : message ? `Verification ${message.title}. ${message.copy}` : ''
+  useEffect(() => { onStatus(announcement) }, [announcement, onStatus])
+  useEffect(() => () => { onStatus('') }, [onStatus])
   const previous = saved?.settledMismatch
   const issueIds = ids.trim().split(/[,\s]+/).filter(Boolean)
   const invalidIds = issueIds.length === 0 || issueIds.length > 200 ||
@@ -419,10 +442,7 @@ function ClosedVerification({ preview, onAccessFailure }: {
 
   return (
     <Stack space="space.200">
-      <Box>
-        <StatusAnnouncement message={announcement} />
-        <Heading as="h3">Verify closed sprint</Heading>
-      </Box>
+      <Heading as="h3">Verify closed sprint</Heading>
       <ChoiceSelect name="verification-board" label="Jira closing board" value={boardId}
         choices={boards}
         onChange={value => {
@@ -475,10 +495,11 @@ function ClosedVerification({ preview, onAccessFailure }: {
   )
 }
 
-function CaptureContent({ capture, draftBoardLabels, onVerificationFailure }: {
+function CaptureContent({ capture, draftBoardLabels, onVerificationFailure, onVerificationStatus }: {
   capture?: Capture
   draftBoardLabels: BoardLabels
   onVerificationFailure?: (failure: Failure) => void
+  onVerificationStatus?: (message: string) => void
 }) {
   if (!capture) return null
   if (!capture.reply) {
@@ -532,8 +553,9 @@ function CaptureContent({ capture, draftBoardLabels, onVerificationFailure }: {
           ? 'Jira confirms the sprint is closed. Verify the locked prediction against current Jira evidence.'
           : 'Complete the sprint on your chosen board in Jira, then reopen this ID for verification.'}</Text>
       </SectionMessage>
-      {reply.state === 'closed' && onVerificationFailure &&
-        <ClosedVerification key={reply.id} preview={reply} onAccessFailure={onVerificationFailure} />}
+      {reply.state === 'closed' && onVerificationFailure && onVerificationStatus &&
+        <ClosedVerification key={reply.id} preview={reply} onAccessFailure={onVerificationFailure}
+          onStatus={onVerificationStatus} />}
       <Comparison view={previewRows(reply.prediction)}
         boardLabels={comparisonBoardLabels(reply.boardLabels, reply.selection.boardIds)} />
     </Stack>
@@ -545,6 +567,7 @@ export function App() {
   const [choices, setChoices] = useState<ChoiceState>(emptyChoices)
   const [savedId, setSavedId] = useState('')
   const [capture, setCapture] = useState<Capture>()
+  const [verificationStatus, setVerificationStatus] = useState('')
   const choiceRequest = useRef<symbol | null>(null)
   const captureRequest = useRef<{ action: CaptureAction } | null>(null)
 
@@ -661,10 +684,9 @@ export function App() {
 
   return (
     <Stack space="space.300">
-      <Box>
-        <StatusAnnouncement message={captureAnnouncement(choices, capture)} />
-        <Text>Expected outcomes use the Jira boards, sprints and issues visible to your account.</Text>
-      </Box>
+      <Text>Expected outcomes use the Jira boards, sprints and issues visible to your account.</Text>
+      <StatusAnnouncement message={(capture?.reply?.state === 'closed' && verificationStatus) ||
+        captureAnnouncement(choices, capture)} />
 
       <Stack space="space.150">
         <Heading as="h2">Compare sprint close paths</Heading>
@@ -713,6 +735,7 @@ export function App() {
           <Button isDisabled={!canOpen} onClick={openSaved}>Open saved preview</Button>
         </Inline>
         {capture?.action === 'open' && <CaptureContent capture={capture} draftBoardLabels={draftBoardLabels}
+          onVerificationStatus={setVerificationStatus}
           onVerificationFailure={reply => setCapture(current => current === capture
             ? { action: 'open', reply, verificationFailure: true } : current)} />}
       </Stack>

@@ -11,13 +11,22 @@ import type { Capture, ChoiceResult } from '../src/preview/types'
 import type { ObservationView, RecordVerificationReply } from '../src/verification/record'
 import { fixtureCapture } from './fixtures/shared-sprint'
 
+const statusBridge = vi.hoisted(() => ({ message: '' }))
 vi.mock('@forge/bridge', () => {
   const invoke = vi.fn()
-  return { invoke, makeInvoke: () => invoke }
+  return { invoke, makeInvoke: () => invoke, events: {
+    on: async (event: string, receive: () => void) => {
+      if (event === 'sprint-exit:status-ready') receive()
+      return { unsubscribe: () => {} }
+    },
+    emit: async (event: string, payload?: string) => {
+      if (event === 'sprint-exit:status-update') statusBridge.message = payload ?? ''
+    },
+  } }
 })
 vi.mock('@forge/react', () => ({
   default: { render: vi.fn() },
-  Box: 'Box', Button: 'Button', DynamicTable: 'DynamicTable', Heading: 'Heading', Inline: 'Inline',
+  Box: 'Box', Button: 'Button', DynamicTable: 'DynamicTable', Frame: 'Frame', Heading: 'Heading', Inline: 'Inline',
   Label: 'Label', LoadingButton: 'LoadingButton', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
   Strong: 'Strong', Text: 'Text', Textfield: 'Textfield',
   xcss: (styles: unknown) => styles,
@@ -97,8 +106,8 @@ async function mountPage() {
     await act(async () => { page.root.findByType('Textfield').props.onChange({ target: { value } }) })
   }
   const tables = () => page.root.findAllByType('DynamicTable')
-  const statusRegions = () => page.root.findAllByType('Box').filter(box => box.props.role === 'status')
-  const announcements = () => statusRegions().map(box => box.findByType('Text').props.children)
+  const statusRegions = () => page.root.findAllByType('Frame').filter(frame => frame.props.resource === 'status-frame')
+  const announcements = () => [statusBridge.message]
   return { page, select, change, button, click, editId, tables, statusRegions, announcements }
 }
 
@@ -336,9 +345,9 @@ test('announces verification progress and reauthorized results without record de
     await editId(saved.id)
     await click('Open saved preview')
     await change('verification-board', '21')
-    const [, region] = statusRegions()
+    const [region] = statusRegions()
     expect(region).toBeDefined()
-    expect(announcements().at(-1)).toBe('')
+    expect(announcements().at(-1)).toBe('Saved preview opened. Jira confirms the sprint is closed.')
 
     const results = [
       ['pending', 'Verification Pending. Jira evidence is incomplete or still changing. Recheck outcomes when more evidence is available.'],
@@ -355,7 +364,7 @@ test('announces verification progress and reauthorized results without record de
         result, observed: [{ issueId: '10001', outcome: 'destination' }],
       }
       await act(async () => { recording.resolve({ verificationId: observation!.verificationId, result }) })
-      expect(statusRegions()[1]).toBe(region)
+      expect(statusRegions()[0]).toBe(region)
       expect(announcements().at(-1)).toBe(expected)
     }
 
@@ -363,7 +372,7 @@ test('announces verification progress and reauthorized results without record de
     await act(async () => { page.root.findByType('LoadingButton').props.onClick() })
     await change('verification-board', '22')
     await act(async () => { recording.resolve({ state: 'unavailable', reason: 'access' }) })
-    expect(announcements().at(-1)).toBe('')
+    expect(announcements().at(-1)).toBe('Saved preview opened. Jira confirms the sprint is closed.')
 
     recording = Promise.withResolvers<RecordVerificationReply>()
     await act(async () => { page.root.findByType('LoadingButton').props.onClick() })

@@ -257,3 +257,9 @@ Use a new administrator on an independent disposable site with the shared produc
 At the 2026-12-03 link regeneration, Developer Console showed **Sharing with anyone**, company **Sprint Exit**, a privacy-policy link, and **Stores personal data? No**. The deployment shown at that time was **2026-11-28 15:12:47 UTC**. [Support profile](https://github.com/Anmols243)
 
 On **2026-12-06**, the owner confirmed that Developer Console Distribution was corrected to **Stores personal data? Yes** for production v3.1.0. The updated policy discloses the caller's Atlassian account ID, Jira metadata and predictions, verification history, and optional report text in Forge storage. The app has no automatic expiry or deletion path for those records. The privacy correction used the existing judge link. [Updated privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+
+### Status announcement accessibility
+
+On 2026-12-07, the Site B SER check on production v3.2.0 found the Ready text, labels, and comparison table in Jira's accessibility tree. The native status Box appeared as plain text without a live role. Local Forge reconciliation retained the role prop, so the failure is at the native Jira rendering boundary. The exact host mapping is unverified. UI Kit does not expose a programmatic focus API for its Heading component. [Forge UI overview](https://developer.atlassian.com/platform/forge/ui-kit/overview/)
+
+The local follow-up uses one Forge Frame and a persistent HTML polite status region. Only summary text travels through Forge Bridge. It contains no issue details, IDs, or counts. The native inputs, tables, and guard behavior remain in UI Kit. The browser test checks Chromium's rendered accessibility tree using a local Forge Bridge stub. Jira-hosted Frame exposure and screen-reader playback remain open. [Forge Frame](https://developer.atlassian.com/platform/forge/ui-kit/components/frame/)
