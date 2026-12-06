@@ -35,7 +35,7 @@ const pageSize = '50'
 const issueFields = 'project,status,issuetype,parent,sprint,subtasks'
 
 class ReadFailure extends Error {
-  constructor(readonly result: Unavailable | Incomplete | Stale) {
+  constructor(readonly result: Unavailable | Incomplete | Stale, readonly forbiddenIssueContinuation = false) {
     super(result.state)
   }
 }
@@ -116,7 +116,8 @@ function boundedReader(get: JiraGet) {
       return incomplete('page-failed')
     }
     if ([401, 403, 404].includes(response.status)) {
-      throw new ReadFailure({ state: 'unavailable', reason: 'access' })
+      const forbiddenIssueContinuation = response.status === 403 && query?.nextPageToken !== undefined
+      throw new ReadFailure({ state: 'unavailable', reason: 'access' }, forbiddenIssueContinuation)
     }
     if (response.status !== 200) incomplete('page-failed')
     return response.body
@@ -674,6 +675,7 @@ export async function capturePreview(get: JiraGet, selection: Selection, evidenc
     }
   } catch (error) {
     const result = failure(error)
+    if (error instanceof ReadFailure && error.forbiddenIssueContinuation) return result
     return result.state === 'unavailable' && result.reason === 'access'
       ? { state: 'incomplete', reasons: ['route-denied'] }
       : result

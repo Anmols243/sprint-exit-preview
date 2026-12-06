@@ -19,7 +19,7 @@ vi.mock(import('@forge/api'), async (importOriginal) => {
 })
 
 it.each([
-  ['page-two-403', { state: 'incomplete', reasons: ['route-denied'] }],
+  ['page-two-403', { state: 'unavailable', reason: 'access' }],
   ['page-two-500', { state: 'incomplete', reasons: ['page-failed'] }],
   ['ambiguous-empty-board', { state: 'incomplete', reasons: ['membership-unverified'] }],
   ['verified-empty-board', { state: 'ready', capture: { boards: [{ memberIds: [] }, {}] } }],
@@ -523,7 +523,9 @@ async function siteBReport(payload: unknown = siteBSelection, installContext = s
 }
 
 it.each([
-  'eligible', 'eligible but N02 fails reading page two', 'missing from one board', 'active on the direct read', 'scoped by an ambiguous filter',
+  'eligible', 'eligible but N02 fails reading page two', 'eligible but Jira denies page two',
+  'eligible but Jira denies the board configuration after review',
+  'missing from one board', 'active on the direct read', 'scoped by an ambiguous filter',
   'listed with contradictory origins', 'listed with a malformed origin', 'in a project denied on corroboration',
   'listed on boards with mismatched status mappings', 'listed on a board with a denied filter',
 ])(
@@ -565,18 +567,26 @@ it.each([
     )
     const choices = await invoke('listChoices', selected)
     const reviewed = await invoke('review', selected) as ReviewReply
-    if (scenario === 'eligible but N02 fails reading page two') {
+    const pageFailed = scenario === 'eligible but N02 fails reading page two'
+    const pageDenied = scenario === 'eligible but Jira denies page two'
+    const boardDenied = scenario === 'eligible but Jira denies the board configuration after review'
+    if (pageFailed || pageDenied || boardDenied) {
       expect(reviewed.state).toBe('ready')
-      if (reviewed.state !== 'ready') throw new Error('N02 requires a previously reviewed hash')
+      if (reviewed.state !== 'ready') throw new Error('Failure checks require a previously reviewed hash')
       const baseRequest = requestJira.getMockImplementation()!
       const issuePath = '/rest/software/1.0/sprint/601/issue'
       const reads: (string | null)[] = []
       requestJira.mockImplementation(async (request: { value: string }) => {
         const url = new URL(request.value, 'https://jira.invalid')
+        if (boardDenied && url.pathname === board + '/201/configuration') {
+          return { status: 403, json: async () => ({ issue: 'SXB-1' }) }
+        }
         if (url.pathname !== issuePath) return baseRequest(request)
         const token = url.searchParams.get('nextPageToken')
         reads.push(token)
-        if (token === 'n02-page-two') return { status: 500, json: async () => ({}) }
+        if (token === 'n02-page-two') {
+          return { status: pageFailed ? 500 : 403, json: async () => ({ issue: 'SXB-1' }) }
+        }
         const firstPage = await (await baseRequest(request)).json()
         return {
           status: 200,
@@ -584,14 +594,16 @@ it.each([
         }
       })
       const writesBefore = vi.mocked(kvs.set).mock.calls.length
-      const expected = { state: 'incomplete', reasons: ['page-failed'] }
+      const expected = pageDenied
+        ? { state: 'unavailable', reason: 'access' }
+        : { state: 'incomplete', reasons: [boardDenied ? 'route-denied' : 'page-failed'] }
       const failedReview = await invoke('review', selected) as ReviewReply
       expect(failedReview).toEqual(expected)
       expect(toPreviewView(failedReview)).toEqual({
-        state: 'incomplete', changedRows: [], allRows: [], canLock: false,
+        state: expected.state, changedRows: [], allRows: [], canLock: false,
       })
       expect(await invoke('lock', { selection: selected, reviewedHash: reviewed.reviewedHash })).toEqual(expected)
-      expect(reads).toEqual([null, 'n02-page-two', null, 'n02-page-two'])
+      expect(reads).toEqual(boardDenied ? [] : [null, 'n02-page-two', null, 'n02-page-two'])
       expect(vi.mocked(kvs.set)).toHaveBeenCalledTimes(writesBefore)
       return
     }
