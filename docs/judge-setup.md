@@ -8,6 +8,7 @@ The production v2.1.0 installation below proved the health scaffold. The Site B 
 
 ## Before starting
 
+- For production v3.1.0, Developer Console Distribution has shown **Stores personal data? Yes** since 2026-12-06. The [privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38) describes what the app saves in Forge and how those records are retained.
 - Obtain the signed production installation link directly from the app owner, along with the expected production version and build revision. Keep the signed link out of the trial log.
 - Use a disposable Jira Software site and a first-time installer with site admin permissions. Arrange a licensed Jira Software caller with Browse Projects, access to both shared filters, and access to each sample issue. Grant the Jira operator the permissions needed to create and manage the sprints. If the caller lacks close permission, use the designated operator for the native close and return to the caller for verification. Record both roles and their access scope.
 - Confirm the owner has identified a supported way for this release to verify the selected future destination on both boards for a fresh sample. A pre-registered Site B fixture is evidence for the earlier development exercise. Mark the release trial blocked if fresh setup depends on an existing registration.
@@ -67,7 +68,7 @@ These steps describe the original scaffold installation. The release evaluation 
 | --- | --- |
 | Version | Production v2.1.0, confirmed by the deployment and Site B Connected Apps |
 | First site alias, CLI installation and health result | Site A installation confirmed and up to date. Anmol reported “Sprint Exit is available.” in KAN. |
-| External sharing enabled and Jira installation link generated | Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, support profile and privacy policy supplied, and the Task 1 health build declared no personal data storage. The signed installation URL is in the Task 1 handoff. |
+| External sharing enabled and Jira installation link generated | In the 2026-11-27 Task 1 health-build handoff, Anmol confirmed Sharing with anyone, Jira selected, company Sprint Exit, a support profile and privacy policy, and a declaration of no personal data storage for that build. |
 | Second site alias, link installation and licensed-user health result | Anmol confirmed a fresh install on one-atlas-qaax.atlassian.net. Connected Apps showed Sprint Exit 2.1.0. The Jira project page displayed “Sprint Exit is available.” [Site B health page](https://one-atlas-qaax.atlassian.net/jira/software/projects/MSD/apps/80a9d419-2481-4ebc-9fe9-026e901adb5d/aef16da4-6f21-4650-a7d5-6bf62279f1b0) |
 
 ## Historical Site B development comparison exercise
