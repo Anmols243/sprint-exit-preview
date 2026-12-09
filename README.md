@@ -4,9 +4,12 @@ Sprint Exit compares how closing the same Jira Cloud sprint from two Scrum board
 
 ## Current status
 
-- The shared production installation was verified as a health-only scaffold on two Jira sites.
-- Site B development v4.0.0 verified capture, review, locking, and reopening for the disposable SXB fixture. An open preview is reauthorized against Jira before saved details are returned. The live issue-visibility test confirmed that access loss suppresses the saved preview and restoring access restores the same rows.
-- The production resolver requires trusted destination evidence to return a ready review. The Site B evidence applies only to its development fixture. The comparison page and native-close verification are later tasks.
+- Production v3.3.0 was deployed from `c61b815b24cc2ff5732b4178bcb644781effb629`. It supports comparison, review, locking, reauthorized reopening, and verification after native Jira closure. The standard resolver derives destination eligibility from caller-visible Jira evidence for supported single-project filters. Both company-managed Scrum boards must have matching ordered status mappings and share the selected sprint IDs. Previews support at most 200 visible issues. Unsupported or ambiguous inputs fail closed.
+- Native outcomes matched both historical Site B close paths, and saved predictions replayed Pending to Match. Subsequent SER production checks covered destination eligibility, stale lock refusal, and zero differences. The full release evaluation remains incomplete.
+- The 2026-12-09 audit at `03ea9ce` passed 203 tests, typecheck, and production Forge lint. Nine stress cases use mocked Jira and storage. Their local timings exclude Jira latency and Forge quotas. The low-severity minimatch advisory remains separate follow-up work.
+- Status summaries use a Forge Frame. Local Chromium exposes a polite, atomic status region. The v3.3.0 Site B recheck observed changing announcement text, Ready, and the comparison table. The Jira snapshot did not expose live-region attributes. Screen-reader playback and phone-width layout remain unverified.
+- Distribution declares **Stores personal data? Yes**, confirmed on 2026-12-06. The [privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38) discloses account IDs, Jira metadata, predictions, verification history, optional report text, and retention without automatic expiry or in-app deletion.
+- F08/H03 remain blocked. Live N02 remains open on both sites with harness evidence recorded. Fresh independent-site installation, cold-admin timing and comprehension, the benchmark, and hands-on incumbent comparison remain unmet. See the [release evidence and limitations](docs/native-results.md).
 
 ## Run locally
 
