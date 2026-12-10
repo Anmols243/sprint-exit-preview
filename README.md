@@ -30,7 +30,7 @@ Results cover only the issues your account can see. A preview cannot establish w
 
 Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. Changes after review require a fresh comparison.
 
-Jira's native completion dialog can show indistinguishable options when future sprints have the same name. Confirm the intended destination independently before closing. If you cannot identify it reliably, keep the sprint open.
+Same-name future-sprint destinations are outside the supported scope. If Jira's native close dialog shows indistinguishable options, keep the active sprint open. Rename one of the future sprints so the intended destination has a unique name, then refresh the preview and confirm the destination before closing.
 
 Screen-reader playback in Jira and phone-width layout remain unverified.
 
