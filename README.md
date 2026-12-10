@@ -1,33 +1,54 @@
-﻿# Sprint Exit Preview for Jira
+# Sprint Exit Preview for Jira
 
-Sprint Exit compares how closing the same Jira Cloud sprint from two Scrum boards could affect the issues the caller can see. It uses each board's issue membership and ordered status mappings to predict which issues would move to the selected future sprint, return to backlog, or count as complete. Unsupported and ambiguous outcomes remain unresolved.
+Before closing a shared Jira sprint, compare how two Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
 
-## Current status
+## How it works
 
-- Production v3.3.0 was deployed from `c61b815b24cc2ff5732b4178bcb644781effb629`. It supports comparison, review, locking, reauthorized reopening, and verification after native Jira closure. The standard resolver derives destination eligibility from caller-visible Jira evidence for supported single-project filters. Both company-managed Scrum boards must have matching ordered status mappings and share the selected sprint IDs. Previews support at most 200 visible issues. Unsupported or ambiguous inputs fail closed.
-- Native outcomes matched both historical Site B close paths, and saved predictions replayed Pending to Match. Subsequent SER production checks covered destination eligibility, stale lock refusal, and zero differences. The full release evaluation remains incomplete.
-- The 2026-12-09 audit at `03ea9ce` passed 203 tests, typecheck, and production Forge lint. Nine stress cases use mocked Jira and storage. Their local timings exclude Jira latency and Forge quotas. The low-severity minimatch advisory remains separate follow-up work.
-- Status summaries use a Forge Frame. Local Chromium exposes a polite, atomic status region. The v3.3.0 Site B recheck observed changing announcement text, Ready, and the comparison table. The Jira snapshot did not expose live-region attributes. Screen-reader playback and phone-width layout remain unverified.
-- Distribution declares **Stores personal data? Yes**, confirmed on 2026-12-06. The [privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38) discloses account IDs, Jira metadata, predictions, verification history, optional report text, and retention without automatic expiry or in-app deletion.
-- F08/H03 remain blocked. Live N02 remains open on both sites with harness evidence recorded. Fresh independent-site installation, cold-admin timing and comprehension, the benchmark, and hands-on incumbent comparison remain unmet. See the [release evidence and limitations](docs/native-results.md).
+1. **Preview.** Select two closing boards, their shared active sprint, and an eligible future destination. Review the changed issues first, then the complete visible comparison.
+2. **Lock.** Save the reviewed prediction. Sprint Exit checks the current Jira inputs again and refuses to lock a stale or incomplete comparison.
+3. **Verify.** Close the sprint in Jira's native interface, reopen the saved preview, and compare its prediction with caller-visible Jira evidence. Verification stays pending until two complete observations agree. Settled mismatches remain visible.
 
-## Run locally
+Sprint Exit reads Jira using your permissions. It saves previews and verification history in Atlassian Forge storage. Closing sprints and correcting issues take place in Jira.
 
-Use Node.js 24 and npm from the Forge app checkout.
+## Install
+
+Ask the app owner for the current production installation link supplied to judges and evaluators. A Jira site administrator opens the link, selects the site and Jira, reviews the requested permissions, and installs the app. Signed installation links are supplied directly by the owner.
+
+Open **Sprint Exit** from a project's navigation after installation.
+
+## Supported scope
+
+- One active sprint shared by two accessible company-managed Scrum boards.
+- One existing future destination that Jira evidence verifies for both boards.
+- Matching ordered board columns and mapped status IDs.
+- Standard issues with supported status and subtask evidence, up to 200 visible issues per preview.
+- Both board filters scoped to the same single project, using project equality with an optional label equality and optional Rank sorting.
+
+## Limitations
+
+Results cover only the issues your account can see. A preview cannot establish whether hidden work exists. Reopening a saved preview checks access again and suppresses saved details when access is lost.
+
+Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. Changes after review require a fresh comparison.
+
+Jira's native completion dialog can show indistinguishable options when future sprints have the same name. Confirm the intended destination independently before closing. If you cannot identify it reliably, keep the sprint open.
+
+Screen-reader playback in Jira and phone-width layout remain unverified.
+
+## Privacy and support
+
+Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry or in-app deletion option. The policy describes retention and how to request deletion. [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+
+For help or to report a problem, use this repository. Include the displayed state and steps to reproduce, and keep private Jira content and installation links out of public reports. [Support](https://github.com/Anmols243/sprint-exit-preview/issues)
+
+## Development
+
+Use Node.js 24 and npm.
 
 ```sh
 npm ci
+npm run build:status
 npm run typecheck
 npm test
 ```
 
-Run `npm run build:status` before Forge lint or deploy. The build packages the bundled status Frame in `dist/status-frame`. Run `npm run test:status-browser` with `CHROMIUM_PATH` set to an Edge or Chromium executable to check the rendered live region.
-
-The tests cover Jira capture, deterministic predictions, and snapshot ownership, freshness, and reauthorization. Jira requests run with the caller's permissions. Saved previews use Forge KVS and are isolated by installation and owner. Sprint closure takes place in Jira.
-
-## Project records
-
-- [Jira read spike and Site A caller evidence](docs/jira-spike.md)
-- [Production scaffold installation and health evidence](docs/judge-setup.md)
-- [Site B capture and snapshot acceptance](docs/task-2-site-b.md)
-- [Task 3 predictor review](docs/task-3-REVIEW.md)
+Run `npm run build:status` before Forge lint or deployment to package the status Frame. For the local accessibility-tree check, set `CHROMIUM_PATH` to an Edge or Chromium executable and run `npm run test:status-browser`.
