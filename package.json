@@ -29,5 +29,9 @@
     "@forge/manifest": {
       "glob": "14.0.6"
     }
+  },
+  "engines": {
+    "node": "24.x",
+    "npm": "11.x"
   }
 }

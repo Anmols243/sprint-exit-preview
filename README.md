@@ -1,5 +1,7 @@
 # Sprint Exit Preview for Jira
 
+[![CI](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml)
+
 Before closing a shared sprint in one Jira project, compare how two company-managed Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
 
 ## How it works
@@ -55,7 +57,7 @@ For help or to report a problem, use this repository. Include the displayed stat
 
 ## Development
 
-Use Node.js 24 and npm.
+Use Node.js 24 with npm 11. The clean install was verified with Node.js 24.22.0 and npm 11.19.1. With Node.js 22 and npm 10, the same lockfile can fail with `Missing: typescript@5.9.3 from lock file` because a nested Atlaskit dependency declares a TypeScript 5 peer range.
 
 ```sh
 npm ci
