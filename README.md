@@ -67,3 +67,5 @@ npm test
 ```
 
 Run `npm run build:status` before Forge lint or deployment to package the status Frame. For the local accessibility-tree check, set `CHROMIUM_PATH` to an Edge or Chromium executable and run `npm run test:status-browser`.
+
+See the [documentation index](docs/README.md) for contributor guides and release evidence.

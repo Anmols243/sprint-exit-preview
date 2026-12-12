@@ -4,3 +4,7 @@ dist/
 .env
 .env.*
 .forge/
+
+# Local planning and assistant workflow files
+/.planning/
+/.superpowers/
