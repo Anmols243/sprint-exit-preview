@@ -1,6 +1,6 @@
 # Archived README evidence
 
-Captured on 2026-12-10 from repository revision a4c0ad84969bd61bb805f30bec6febf22056a0b4. The README below is preserved verbatim as historical evidence. Its relative links were written for the repository root. For the referenced records, use [Jira spike](jira-spike.md), [judge setup](judge-setup.md), [native results](native-results.md), [capture acceptance](task-2-site-b.md), and [predictor review](task-3-REVIEW.md).
+Captured on 2026-12-10 from repository revision a4c0ad84969bd61bb805f30bec6febf22056a0b4. The README below is preserved verbatim as historical evidence. Its relative links were written for the repository root. For the referenced records, use [Jira spike](jira-spike.md), [judge setup](judge-setup.md), [native results](native-results.md), [capture acceptance](archive/task-2-site-b.md), and [predictor review](archive/task-3-REVIEW.md).
 
 The minimatch follow-up mentioned in the snapshot was subsequently completed locally and pushed in the captured revision. The snapshot wording remains as originally written.
 

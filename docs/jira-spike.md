@@ -1,5 +1,7 @@
 # Jira read spike
 
+This page records development experiments. The proposed cross-project access fixture is outside the [supported preview scope](../README.md#supported-scope).
+
 **Task 1 acceptance: Complete.** Both site health checks and the native shared destination passed. The live caller matrix below records all 11 routes with and without SEL Member access, plus the restored-access run.
 
 ## Site A fixture
@@ -17,7 +19,7 @@ This initial run uses two filters over one company-managed Scrum space, Sprint E
 
 The Jira connector confirmed that both boards list active sprint 1 and future sprint 2. Both have identical ordered status mappings (To Do 10003, In Progress 3, Done 10004). Sprint 1 returned SEL-1, SEL-2 and SEL-3 on the SEL board and SEL-1 and SEL-3 on Mobile. The future controls are Broad Control (ID 3, origin board 2) and Mobile Control (ID 4, origin board 3).
 
-Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. First caller verified in the live Sprint Exit Dev page on Site A. Development v2.1.0 displayed “Collected for fixture validation” with no reason code. This confirms the probe completed its reads and pagination checks for this caller. The Site B production install and health check passed, as reported by Anmol. Anmol completed the separate-caller check on Site A with a licensed non-admin caller.
+Anmol confirmed that Sprint Exit Shared Next was selectable in both native Complete sprint dialogs and cancelled both. Sprint Exit Shared stayed active. This confirms eligibility for sprint 2 in this fixture. The board-local control options and a generalizable public API rule remain unverified. First caller verified in the live Sprint Exit Dev page on Site A. Development v2.1.0 displayed “Collected for fixture validation” with no reason code. This confirms the probe completed its reads and pagination checks for this caller. The Site B production install and health check passed. Anmol completed the separate-caller check on Site A with a licensed non-admin caller.
 
 ## Separate-caller results
 
@@ -94,7 +96,7 @@ Anmol reported these live Site A results from **KAN → Sprint Exit Dev** on dev
 
 ### Replay a loss of access
 
-Site B separately passed the saved-preview replay by restricting one issue. The steps below cover the planned cross-project scenario. [Site B snapshot acceptance](task-2-site-b.md#task-4-live-snapshot-acceptance)
+Site B separately passed the saved-preview replay by restricting one issue. The steps below cover the planned cross-project scenario. [Site B snapshot acceptance](archive/task-2-site-b.md#task-4-live-snapshot-acceptance)
 
 1. While signed in as the full caller, collect the baseline using the fixed board and sprint IDs. Once preview results are available, leave the successful preview open and note the synthetic Platform issue key and the displayed counts for comparison.
 2. From a separate administrator session, revoke the full caller's Platform Browse Projects permission and access to the All Engineering saved filter. Keep the caller's Jira license, Forge app access and Mobile access. Confirm the revoked grants have taken effect. In that same full-caller session, refresh the preview for the same board and sprint inputs and repeat the read probe. Capture HTTP statuses and which visibility changed alongside the restricted caller's results.
