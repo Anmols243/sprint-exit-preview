@@ -83,7 +83,7 @@ function reviewCapture(capture: Capture, validateCapture?: CaptureValidator): Ca
     : { state: 'ready', capture, prediction }
 }
 
-function snapshotKey(owner: string, id: string): string {
+export function snapshotKey(owner: string, id: string): string {
   return 'preview:' + createHash('sha256').update(owner).digest('hex') + ':' + id
 }
 

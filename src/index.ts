@@ -1,3 +1,4 @@
+import { deleteOwnedPreview, exclusiveRecordWrite, type DeletionStore, type DeleteReply } from './previews/deletion'
 import { randomUUID } from 'node:crypto'
 import { kvs } from '@forge/kvs'
 import { makeResolver, type Request } from '@forge/resolver'
@@ -10,6 +11,12 @@ import { jiraVerificationGet, makeVerificationRepo, makeVerificationService, rea
 
 const access = { state: 'unavailable', reason: 'access' } as const
 const invalidRequest = { state: 'incomplete', reasons: ['invalid-request'] } as const
+const forgeDeletionStore: DeletionStore = {
+  get: key => kvs.get(key),
+  insert: (key, value) => kvs.set(key, value, { keyPolicy: 'FAIL_IF_EXISTS' }),
+  delete: key => kvs.delete(key),
+}
+
 const forgeSnapshotRepo: SnapshotRepo = {
   get: key => kvs.get<Snapshot>(key),
   put: (key, snapshot) => kvs.set(key, snapshot, { keyPolicy: 'FAIL_IF_EXISTS' }),
@@ -56,6 +63,7 @@ function renderPrediction(prediction: Prediction): Prediction {
 }
 
 type PreviewHandlerDeps = Omit<SnapshotDeps, 'repo'> & {
+  deletionStore?: DeletionStore
   repo?: SnapshotRepo
   verificationRepo?: VerificationRepo
   verificationGet?: SnapshotDeps['get']
@@ -81,6 +89,7 @@ export type OpenReply = {
 } | Incomplete | Unavailable | Stale
 
 export type PreviewResolver = {
+  deletePreview: (input: { id: string; confirmed: true }) => DeleteReply
   listChoices: (input: ChoiceInput) => ChoiceResult
   review: (input: Selection) => ReviewReply
   lock: (input: { selection: Selection; reviewedHash: string }) => LockReply
@@ -88,7 +97,7 @@ export type PreviewResolver = {
   recordVerification: (input: RecordVerificationInput) => RecordVerificationReply
 }
 
-export function makePreviewHandlers({ repo = forgeSnapshotRepo, verificationRepo = forgeVerificationRepo, verificationGet, ...deps }: PreviewHandlerDeps) {
+export function makePreviewHandlers({ deletionStore = forgeDeletionStore, repo = forgeSnapshotRepo, verificationRepo = forgeVerificationRepo, verificationGet, ...deps }: PreviewHandlerDeps) {
   const snapshots = makeSnapshotService({ ...deps, repo })
   const verification = makeVerificationService({
     ...deps, get: verificationGet ?? jiraVerificationGet(deps.get), snapshots, repo: verificationRepo,
@@ -142,7 +151,15 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, verificationRepo
       }
     },
 
-    recordVerification: ({ payload, context }: Request<unknown>) => {
+    deletePreview: async ({ payload, context }: Request<unknown>): Promise<DeleteReply> => {
+      if (!isAccountId(context.accountId)) return access
+      const { id, confirmed } = payloadFields(payload)
+      if (!isPreviewId(id)) return access
+      if (confirmed !== true) return { state: 'incomplete', reasons: ['confirmation-required'] }
+      return deleteOwnedPreview(deletionStore, context.accountId, id)
+    },
+
+    recordVerification: async ({ payload, context }: Request<unknown>) => {
       if (!isAccountId(context.accountId)) return access
       const { previewId, boardId, completedEvidence } = payloadFields(payload)
       if (!isPreviewId(previewId) || !isJiraId(boardId)) return invalidRequest
@@ -150,7 +167,10 @@ export function makePreviewHandlers({ repo = forgeSnapshotRepo, verificationRepo
       if (completedEvidence !== undefined && !completed) {
         return { state: 'incomplete', reasons: ['invalid-completion-evidence'] } as const
       }
-      return verification.record(context.accountId, { previewId, boardId, completedEvidence: completed })
+      try {
+        return await exclusiveRecordWrite(deletionStore, context.accountId, previewId,
+          () => verification.record(context.accountId as string, { previewId, boardId, completedEvidence: completed }))
+      } catch { return { state: 'unavailable', reason: 'request-failed' } as const }
     },
   }
 }

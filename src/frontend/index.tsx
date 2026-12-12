@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { events, makeInvoke } from '@forge/bridge'
 import ForgeReconciler, {
-  Button, DynamicTable, Frame, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield,
+  Modal, ModalHeader, ModalTitle, ModalBody, ModalFooter, Button, DynamicTable, Frame, Heading, Inline, Label, LoadingButton, SectionMessage, Select, Stack, Strong, Text, TextArea, Textfield,
 } from '@forge/react'
 import type { LockReply, OpenReply, PreviewResolver, ReviewReply } from '../index'
 import type { ChoiceInput } from '../jira/capture'
@@ -562,6 +562,55 @@ function CaptureContent({ capture, draftBoardLabels, onVerificationFailure, onVe
   )
 }
 
+// Operate-mode UI contract: explicit modal confirmation, Cancel first, destructive action
+// named in full, generic status announcements, no Jira changes or record counts.
+function DeletePreviewControl({ id, onStart, onDeleted }: { id: string; onStart: () => void; onDeleted: () => void }) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const alive = useRef(true)
+  useEffect(() => () => { alive.current = false }, [])
+  async function remove() {
+    if (busy) return
+    setBusy(true)
+    setMessage('Deleting saved preview\u2026')
+    onStart()
+    try {
+      const reply = await invoke('deletePreview', { id, confirmed: true })
+      if (!alive.current) return
+      if (reply.state === 'deleted') {
+        setConfirm(false)
+        setMessage('Saved preview and linked verification history deleted. This cannot be undone.')
+        onDeleted()
+      } else if (reply.state === 'unavailable' && reply.reason === 'access') {
+        setConfirm(false)
+        setMessage('Saved preview not found or not owned by your account. Nothing was deleted.')
+      } else {
+        setConfirm(false)
+        setMessage('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
+      }
+    } catch {
+      if (alive.current) {
+        setConfirm(false)
+        setMessage('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
+      }
+    } finally { if (alive.current) setBusy(false) }
+  }
+  return <Stack space="space.150">
+    <Button appearance="subtle" isDisabled={busy} onClick={() => setConfirm(true)}>Delete saved preview</Button>
+    {confirm && <Modal onClose={() => { if (!busy) setConfirm(false) }}>
+      <ModalHeader><ModalTitle>Permanently delete saved preview?</ModalTitle></ModalHeader>
+      <ModalBody><Text>This permanently deletes this saved preview and all linked verification history from Sprint Exit. It cannot be undone. Jira issues and sprints stay unchanged.</Text></ModalBody>
+      <ModalFooter>
+        <Button isDisabled={busy} onClick={() => setConfirm(false)}>Cancel</Button>
+        <Button appearance="danger" isDisabled={busy} onClick={() => void remove()}>Permanently delete</Button>
+      </ModalFooter>
+    </Modal>}
+    {message && <Text>{message}</Text>}
+    {message && <StatusAnnouncement message={message} />}
+  </Stack>
+}
+
 export function App() {
   const [draft, setDraft] = useState(emptyDraft)
   const [choices, setChoices] = useState<ChoiceState>(emptyChoices)
@@ -734,6 +783,8 @@ export function App() {
         <Inline>
           <Button isDisabled={!canOpen} onClick={openSaved}>Open saved preview</Button>
         </Inline>
+        {/^[a-zA-Z0-9_-]{1,128}$/.test(previewId) && <DeletePreviewControl key={previewId} id={previewId}
+          onStart={clearCapture} onDeleted={clearCapture} />}
         {capture?.action === 'open' && <CaptureContent capture={capture} draftBoardLabels={draftBoardLabels}
           onVerificationStatus={setVerificationStatus}
           onVerificationFailure={reply => setCapture(current => current === capture

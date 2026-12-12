@@ -51,7 +51,7 @@ The [Forge manifest](manifest.yml) declares no remotes or external egress permis
 
 ## Privacy and support
 
-Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry or in-app deletion option. The policy describes retention and how to request deletion. [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry. This source build adds owner-confirmed deletion of a saved preview and its linked verification history; that feature is not yet deployed in production v3.4.0. The policy describes retention and how to request deletion. [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
 
 For help or to report a problem, use this repository. Include the displayed state and steps to reproduce, and keep private Jira content and installation links out of public reports. [Support](https://github.com/Anmols243/sprint-exit-preview/issues)
 

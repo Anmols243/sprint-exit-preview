@@ -26,6 +26,7 @@ vi.mock('@forge/bridge', () => {
 })
 vi.mock('@forge/react', () => ({
   default: { render: vi.fn() },
+  Modal: 'Modal', ModalHeader: 'ModalHeader', ModalTitle: 'ModalTitle', ModalBody: 'ModalBody', ModalFooter: 'ModalFooter',
   Box: 'Box', Button: 'Button', DynamicTable: 'DynamicTable', Frame: 'Frame', Heading: 'Heading', Inline: 'Inline',
   Label: 'Label', LoadingButton: 'LoadingButton', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
   Strong: 'Strong', Text: 'Text', Textfield: 'Textfield',
@@ -383,4 +384,51 @@ test('announces verification progress and reauthorized results without record de
     await act(async () => { page.unmount() })
     mockedInvoke.mockReset()
   }
+})
+
+
+test('deletion requires irreversible confirmation and clears saved rows on success', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  const saved = { ...demoReply, state: 'fresh', id: 'saved', savedAt: '2026-12-12T00:00:00Z' }
+  const deletion = Promise.withResolvers<unknown>()
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'open') return Promise.resolve(saved)
+    if (method === 'deletePreview') return deletion.promise
+    throw Error(method)
+  })
+  const { page, editId, click, tables } = await mountPage()
+  try {
+    await editId('saved'); await click('Open saved preview')
+    expect(tables().length).toBeGreaterThan(0)
+    await click('Delete saved preview')
+    expect(mockedInvoke.mock.calls.filter(([name]) => name === 'deletePreview')).toHaveLength(0)
+    expect(page.root.findByType('ModalTitle').props.children).toBe('Permanently delete saved preview?')
+    await click('Cancel')
+    expect(page.root.findAllByType('Modal')).toHaveLength(0)
+    await click('Delete saved preview')
+    await act(async () => { page.root.findAllByType('Button').find(b => b.props.children === 'Permanently delete')!.props.onClick() })
+    expect(mockedInvoke).toHaveBeenCalledWith('deletePreview', { id: 'saved', confirmed: true })
+    await act(async () => { deletion.resolve({ state: 'deleted' }) })
+    expect(tables()).toHaveLength(0)
+    expect(page.root.findAllByType('Text').map(t => t.props.children)).toContain('Saved preview and linked verification history deleted. This cannot be undone.')
+  } finally { await act(async () => page.unmount()); mockedInvoke.mockReset() }
+})
+
+
+test('failed deletion gives partial-failure guidance without showing success or saved details', async () => {
+  const mockedInvoke = vi.mocked(invoke)
+  mockedInvoke.mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'deletePreview') return Promise.resolve({ state: 'incomplete', reasons: ['deletion-incomplete'] })
+    throw Error(method)
+  })
+  const { page, editId, click, tables } = await mountPage()
+  try {
+    await editId('saved'); await click('Delete saved preview'); await click('Permanently delete')
+    const texts = page.root.findAllByType('Text').map(t => t.props.children)
+    expect(texts).toContain('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
+    expect(texts).not.toContain('Saved preview and linked verification history deleted. This cannot be undone.')
+    expect(tables()).toHaveLength(0)
+  } finally { await act(async () => page.unmount()); mockedInvoke.mockReset() }
 })

@@ -39,7 +39,7 @@ export type VerificationRepo = {
   append(key: string, previous: VerificationHistory, observation: VerificationObservation): Promise<void>
 }
 
-type VerificationSlot = { observation: VerificationObservation, mismatchRevision: number }
+export type VerificationSlot = { observation: VerificationObservation, mismatchRevision: number }
 type VerificationSlotStore = {
   get(key: string): Promise<VerificationSlot | undefined>
   insert(key: string, slot: VerificationSlot): Promise<void>
@@ -248,7 +248,7 @@ function currentSprint(fields: Record<string, unknown> | undefined): Id | null |
   return undefined
 }
 
-function verificationKey(snapshot: Snapshot, boardId: Id) {
+export function verificationKey(snapshot: Snapshot, boardId: Id) {
   const scope = createHash('sha256').update(JSON.stringify([snapshot.owner, snapshot.id])).digest('hex')
   return `verification:${scope}:${boardId}`
 }

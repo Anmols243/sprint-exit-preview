@@ -39,3 +39,8 @@ Ask the administrator these questions after the exercise and record their answer
 ## Record the trial
 
 Add a trial record to the [native results log](native-results.md) with the site alias, fixture, production version and build revision, administrator and caller roles, access scope, setup and exercise times, UTC capture, lock, close and observation times, both board IDs and the actual closing board, active and destination sprint IDs, and the edited issue ID and change. Record the locked preview and verification IDs, expected and observed issue IDs by outcome, evidence references, both comprehension answers, and all limitations, exclusions, and mismatches. Use decimal Jira IDs. Mark any missing evidence and any blocked setup, timing, or verification gate explicitly. A trial passes the timing gates when setup takes at most 15 minutes and the edit through independent verification takes less than five minutes.
+
+
+## Owner deletion (source build only)
+
+Production v3.4.0 does not include this control yet. In a build containing owner deletion, enter your saved preview ID under **Reopen a saved preview**, choose **Delete saved preview**, and read the confirmation before choosing **Permanently delete**. Cancel leaves records unchanged. Deletion removes the saved prediction and all linked verification observations, including optional report references. It cannot be undone and makes no Jira changes. You can delete your own stored preview even after losing access to the original Jira issues. A missing preview and another owner's preview return the same unavailable result. If deletion cannot be confirmed, it may be partial: retry the same ID, or contact support if blocked. No automatic expiry is added.

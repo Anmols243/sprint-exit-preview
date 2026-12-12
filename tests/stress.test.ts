@@ -31,6 +31,7 @@ function fixture(count = 200, mixed = false) {
   const fallback = jira()
   const reads: { path: string; cursor?: string }[] = []
   const snapshots = new Map<string, Snapshot>()
+  const writeLocks = new Map<string, unknown>()
   type Slot = Parameters<Parameters<typeof makeVerificationRepo>[0]['insert']>[1]
   const observations = new Map<string, Slot>()
   // Full pages on the broad board and sprint; Mobile has three full pages at the limit.
@@ -99,6 +100,11 @@ function fixture(count = 200, mixed = false) {
         if (snapshots.has(key)) throw new Error('Snapshot already exists')
         snapshots.set(key, structuredClone(snapshot))
       },
+    },
+    deletionStore: {
+      get: async key => writeLocks.get(key),
+      insert: async (key, value) => { if (writeLocks.has(key)) throw Error('Write in progress'); writeLocks.set(key, value) },
+      delete: async key => { writeLocks.delete(key) },
     },
     verificationRepo: makeVerificationRepo({
       get: async key => observations.get(key),
