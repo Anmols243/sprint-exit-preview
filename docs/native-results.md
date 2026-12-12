@@ -4,13 +4,13 @@ Use two equivalent disposable Site B fixtures. Record and lock each prediction b
 
 ## Site B comparison exercise
 
-Anmol reported these results from Site B development v4.2.0 at `2cf8728`, using the licensed non-admin fixture caller and active sprint `5208`. Preview references are the reported ID prefixes.
+These results were reported from Site B development v4.2.0 at `2cf8728`, using the licensed non-admin fixture caller and active sprint `5208`. Preview references are the reported ID prefixes.
 
 | Check | Fixture and caller scope | Expected | Observed and evidence |
 | --- | --- | --- | --- |
 | Happy path | Mobile `181`, All Engineering `180`, future `5209` | Ready with changed rows followed by all visible rows | Passed. Locked preview `d299f520`. |
 | Zero differences | Add `sprint-exit-mobile` to SXB-2 so both boards see all three issues | Ready with no changed rows and locking available | Passed on retest. "No visible issue changes destination." Lock `b50b6dd2` and its reopen both retained the zero result. |
-| Stale input | Change Jira inputs after review and then lock the original review | Refuse the lock and display "Stale preview" when the supported, caller-verified inputs differ | Lock was refused and nothing was saved. v4.2.0 showed a generic Incomplete message. Anmol reported that the live stale-warning retest passed on Site B development v4.3.0 on 2026-11-28. |
+| Stale input | Change Jira inputs after review and then lock the original review | Refuse the lock and display "Stale preview" when the supported, caller-verified inputs differ | Lock was refused and nothing was saved. v4.2.0 showed a generic Incomplete message. The live stale-warning retest was reported as passing on Site B development v4.3.0 on 2026-11-28. |
 | Permission loss | Reopen with reduced access, then restore it | Suppress saved details while access is denied | Passed. Reopen returned Unavailable with no keys or counts. Restored access returned Fresh on reopen `f2fda2b7`. |
 
 The fixture was restored. Sprint `5208` remained active and no sprint was closed during this exercise.
@@ -49,7 +49,7 @@ The development resolver checks the actual board filters, column mappings, sprin
 
 ## Dec 9 gate evidence
 
-Anmol reported the two Site B native closures and both post-close reopen checks on **2026-11-28**. Each prediction was locked before its native Jira close. The UTC timestamps below are the lock timestamps. Separate capture, close, and observation timestamps were not supplied.
+The two Site B native closures and both post-close reopen checks were reported on **2026-11-28**. Each prediction was locked before its native Jira close. The UTC timestamps below are the lock timestamps. Separate capture, close, and observation timestamps were not supplied.
 
 | Path | Closing board | Active to destination sprint | Locked preview | Saved at (UTC) | Native Complete Sprint dialog | Reopen |
 | --- | --- | --- | --- | --- | --- | --- |

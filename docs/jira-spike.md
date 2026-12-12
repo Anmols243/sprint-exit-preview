@@ -23,7 +23,7 @@ Anmol confirmed that Sprint Exit Shared Next was selectable in both native Compl
 
 ## Separate-caller results
 
-Anmol reported the following observations on Site A using the same licensed non-admin account:
+The following observations were reported on Site A using the same licensed non-admin account:
 
 | Run | Observed result |
 | --- | --- |
@@ -32,7 +32,7 @@ Anmol reported the following observations on Site A using the same licensed non-
 
 The SEL run establishes page- and issue-level denial. Anmol then opened the probe from the accessible KAN space, where its reads still targeted the SEL fixture. The non-Member caller saw “Incomplete (HTTP_404).” The Member comparison run saw “Collected for fixture validation.” This confirms the aggregate Forge probe surfaced an API denial. The recorded output does not identify the rejected route or report a result for every route.
 
-Anmol reported those aggregate results against revision `65acfe5`. They predate the route-reporting build and its HTTP 200 completeness checks.
+Those aggregate results were reported against revision `65acfe5`. They predate the route-reporting build and its HTTP 200 completeness checks.
 
 ## Build the disposable fixture
 
@@ -78,7 +78,7 @@ If the caller cannot open the KAN probe or sees a consent screen, resolve that a
 
 ### Site A caller route matrix
 
-Anmol reported these live Site A results from **KAN → Sprint Exit Dev** on development v2.2.0 at revision `66e4d50801f0e125b43d184a9714d2e9329cb896`. With SEL Member access, the probe returned `Collected for fixture validation`. After the role was removed, the same caller could still open KAN, was denied access to SEL-1 with no SEL data visible, and saw `Incomplete` in the probe. After the role was restored, the probe again returned `Collected for fixture validation`. No sprint was closed.
+These live Site A results were reported from **KAN → Sprint Exit Dev** on development v2.2.0 at revision `66e4d50801f0e125b43d184a9714d2e9329cb896`. With SEL Member access, the probe returned `Collected for fixture validation`. After the role was removed, the same caller could still open KAN, was denied access to SEL-1 with no SEL data visible, and saw `Incomplete` in the probe. After the role was restored, the probe again returned `Collected for fixture validation`. No sprint was closed.
 
 | Route label | Member | Non-Member | Member restored |
 | --- | --- | --- | --- |
