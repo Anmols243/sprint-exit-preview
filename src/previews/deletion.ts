@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { exclusiveRecordWrite, type WriteLockStore } from './write-lock'
 import { makeVerificationRepo, verificationKey, type VerificationSlot } from '../verification/record'
 import { snapshotKey, readSelection, type Snapshot } from './snapshots'
 
@@ -11,14 +11,7 @@ export type DeleteReply = { state: 'deleted' } | { state: 'unavailable', reason:
   | { state: 'incomplete', reasons: readonly string[] }
 const access = { state: 'unavailable', reason: 'access' } as const
 
-// Shared by verification and deletion. No TTL: an interrupted invocation fails closed.
-export async function exclusiveRecordWrite<T>(store: DeletionStore, owner: string, id: string, action: () => Promise<T>): Promise<T | { state: 'unavailable', reason: 'request-failed' }> {
-  const key = 'preview-write:' + createHash('sha256').update(JSON.stringify([owner, id])).digest('hex')
-  try { await store.insert(key, true) } catch { return { state: 'unavailable', reason: 'request-failed' } }
-  try { return await action() } finally { await store.delete(key) }
-}
-
-export async function deleteOwnedPreview(store: DeletionStore, owner: string, id: string): Promise<DeleteReply> {
+export async function deleteOwnedPreview(store: DeletionStore, locks: WriteLockStore, owner: string, id: string): Promise<DeleteReply> {
   let started = false
   const deadline = Date.now() + 18_000
   try {
@@ -26,7 +19,7 @@ export async function deleteOwnedPreview(store: DeletionStore, owner: string, id
     const key = snapshotKey(owner, id)
     const saved = await store.get(key) as Snapshot | undefined
     if (!saved || saved.owner !== owner || saved.id !== id) return access
-    const result = await exclusiveRecordWrite(store, owner, id, async (): Promise<DeleteReply> => {
+    const result = await exclusiveRecordWrite(locks, owner, id, async (): Promise<DeleteReply> => {
       const snapshot = await store.get(key) as Snapshot | undefined
       if (!snapshot || snapshot.owner !== owner || snapshot.id !== id) return access
       const selection = readSelection(snapshot.capture?.selection)

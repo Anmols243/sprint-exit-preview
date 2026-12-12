@@ -1,3 +1,5 @@
+import { writeLockKey } from '../src/previews/write-lock'
+import { memoryWriteLocks } from './fixtures/write-locks'
 import { expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { makePreviewHandlers } from '../src/index'
@@ -22,12 +24,13 @@ function setup() {
     delete: async (key: string) => { records.delete(key) },
   }
   const repo = { get: async (key: string) => records.get(key) as Snapshot | undefined, put: async () => {} }
-  const deps = { get: jira(), repo, now: () => '', newId: () => '', deletionStore: store }
+  const locks = memoryWriteLocks()
+  const deps = { writeLocks: locks.store, get: jira(), repo, now: () => '', newId: () => '', deletionStore: store }
   const handlers = makePreviewHandlers(deps)
   const remove = (owner = 'owner', id = 'saved', confirmed = true) => handlers.deletePreview({
     payload: { id, confirmed, accountId: 'owner' }, context: { accountId: owner },
   } as never)
-  return { records, store, key, remove, deps }
+  return { records, store, key, remove, deps, locks }
 }
 test('owner deletes preview and every linked observation, leaving another record untouched', async () => {
   const s = setup()
@@ -79,4 +82,17 @@ test('verification cannot append while deletion owns the shared write lock', asy
     context: { accountId: 'owner' } } as never)).toEqual({ state: 'unavailable', reason: 'request-failed' })
   gate.resolve(); expect(await deleting).toEqual({ state: 'deleted' })
   expect([...s.records.keys()]).toEqual(['unrelated'])
+})
+
+
+test('interrupted deletion retries after stale bound and removes every remaining observation', async () => {
+  const s = setup()
+  const removed = [...s.records.keys()].find(key => key.endsWith(':21:observation:3'))!
+  s.records.delete(removed)
+  s.locks.records.set(writeLockKey('owner', 'saved'), {
+    acquiredAt: new Date(Date.now() - 60_001).toISOString(), token: 'interrupted',
+  })
+  expect(await s.remove()).toEqual({ state: 'deleted' })
+  expect([...s.records.keys()]).toEqual(['unrelated'])
+  expect(s.locks.records.size).toBe(0)
 })

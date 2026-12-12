@@ -34,6 +34,14 @@ permissions:
     - read:issue-type:jira
     - read:project-category:jira
 app:
+  storage:
+    entities:
+      - name: preview-write-lock
+        attributes:
+          token:
+            type: string
+          acquiredAt:
+            type: string
   runtime:
     name: nodejs24.x
     memoryMB: 256
