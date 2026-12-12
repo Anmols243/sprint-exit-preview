@@ -1,6 +1,8 @@
 # Sprint Exit Preview for Jira
 
-Before closing a shared Jira sprint, compare how two Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
+[![CI](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml)
+
+Before closing a shared sprint in one Jira project, compare how two company-managed Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
 
 ## How it works
 
@@ -12,17 +14,19 @@ Sprint Exit reads Jira using your permissions. It saves previews and verificatio
 
 ## Install
 
-Ask the app owner for the current production installation link supplied to judges and evaluators. A Jira site administrator opens the link, selects the site and Jira, reviews the requested permissions, and installs the app. Signed installation links are supplied directly by the owner.
+The submission text provides the signed installation link. Open it as a Jira site administrator, choose your site and Jira, review the requested permissions, and install.
 
-Open **Sprint Exit** from a project's navigation after installation.
+Open **Sprint Exit** from the sample project's navigation. [Follow the quick start](docs/quick-start.md).
 
 ## Supported scope
 
-- One active sprint shared by two accessible company-managed Scrum boards.
-- One existing future destination that Jira evidence verifies for both boards.
-- Matching ordered board columns and mapped status IDs.
-- Standard issues with supported status and subtask evidence, up to 200 visible issues per preview.
-- Both board filters scoped to the same single project, using project equality with an optional label equality and optional Rank sorting.
+| Supported today | Not yet supported |
+| --- | --- |
+| One active sprint shared by two accessible company-managed Scrum boards in one Jira project | Team-managed or non-Scrum boards, cross-project comparisons, or more than two boards per preview |
+| Both filters use project equality, with an optional single label equality and optional Rank sorting | Other filter patterns |
+| Matching ordered columns and mapped status IDs | Different column or status mappings |
+| One existing future sprint that Jira evidence verifies for both boards, with a distinct destination name | Missing, unverified, or same-name future destinations |
+| Up to 200 caller-visible standard issues with supported status and subtask evidence | Larger comparisons, hidden issues, or unsupported issue types, subtasks, or status evidence |
 
 ## Limitations
 
@@ -34,6 +38,17 @@ Same-name future-sprint destinations are outside the supported scope. If Jira's 
 
 Screen-reader playback in Jira and phone-width layout remain unverified.
 
+## Troubleshooting
+
+- **Incomplete** may say "Required Jira data could not be verified. Check access to both boards, their filters, and the sprint, then try again." Also check matching column mappings and a unique eligible destination. Use **Refresh Jira choices** if available, then select the boards and sprints again. Keep the sprint open while a review is blocked.
+- **Unavailable** may say "Check your Jira access and confirm that the saved preview belongs to your account if you are opening one." Use the account that locked the preview and check its current access.
+- **Stale preview** says "Jira inputs changed. Review the current comparison before locking a new preview." Select **Review comparison** again and lock only when **Ready to lock** returns.
+- **Pending** says "Jira evidence is incomplete or still changing. Recheck outcomes when more evidence is available." Use **Recheck outcomes** after Jira settles. The app requires two consistent complete observations to settle the result.
+
+## Hosting and permissions
+
+The [Forge manifest](manifest.yml) declares no remotes or external egress permissions. The resolver reads Jira as the caller and stores saved previews and verification records in Forge key-value storage. [Permission details](docs/permissions.md).
+
 ## Privacy and support
 
 Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry or in-app deletion option. The policy describes retention and how to request deletion. [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
@@ -42,7 +57,7 @@ For help or to report a problem, use this repository. Include the displayed stat
 
 ## Development
 
-Use Node.js 24 and npm.
+Use Node.js 24 with npm 11. The clean install was verified with Node.js 24.22.0 and npm 11.19.1. With Node.js 22 and npm 10, the same lockfile can fail with `Missing: typescript@5.9.3 from lock file` because a nested Atlaskit dependency declares a TypeScript 5 peer range.
 
 ```sh
 npm ci
