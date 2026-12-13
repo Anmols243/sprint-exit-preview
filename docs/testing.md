@@ -13,6 +13,18 @@ Set `CHROMIUM_PATH` to an installed Edge or Chromium executable, then run `npm r
 
 For a disposable Jira walkthrough, follow the [quick start](quick-start.md). Use the [judge trial protocol](judge-setup.md) when collecting independent Jira outcomes. The [native results ledger](native-results.md) records the scope and limitations of prior observations.
 
+## Supported-scope coverage
+
+These are local tests with modeled Jira responses. [Native results](native-results.md) records separate live evidence.
+
+| Supported today | Test coverage and evidence boundary |
+| --- | --- |
+| One active sprint shared by two accessible company-managed Scrum boards in one Jira project | [Capture](../tests/jira-capture.test.ts): ?reviews the modeled SER split through the standard resolver? covers the selected pair and shared sprint; ?rejects selected SER boards when one is %s? covers a missing or Kanban board. The `team-managed` fixture rejects non-classic scope. |
+| Both filters use project equality, with an optional single label equality and optional Rank sorting | [Capture](../tests/jira-capture.test.ts): the modeled SER split covers project-only plus single-label predicates. ?accepts %s through the standard resolver? covers two project-only filters without sorting and with Rank ASC/DESC. This tests eligibility, not Jira's sort output. The production SER test rejects a saved `project IN` clause. |
+| Matching ordered columns and mapped status IDs | [Capture](../tests/jira-capture.test.ts): Ready SER uses identical maps. The `different-ordered-status-maps` and `duplicate-mapping` fixtures return `mapping-mismatch` and `mapping-invalid`, respectively. |
+| One existing future sprint that Jira evidence verifies for both boards, with a distinct destination name | [Capture](../tests/jira-capture.test.ts): Ready SER verifies a shared future, and missing-from-one-board and conflicting-origin cases fail closed. The same-name/different-ID fixture checks identity; live F08/H03 are excluded because operators could not distinguish the destinations in Jira. |
+| Up to 200 caller-visible standard issues with supported status and subtask evidence | [Capture](../tests/jira-capture.test.ts): ?allows exactly 200 distinct caller-visible issues across all three reads,? the `201-visible-issues` fixture, and positive level-zero issue metadata. [Stress](../tests/stress.test.ts): 201/202 return zero rows and no save; 200 mixed issues retain explicit unresolved rows and block locking. |
+
 ## Release test plan
 
 | Path | Acceptance and coverage |

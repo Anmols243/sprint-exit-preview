@@ -370,6 +370,27 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
 })
 
 it.each([
+  ['project equality without labels or sorting', 'project = SER', 'project = SER'],
+  ['project equality with Rank sorting on both boards', 'project = SER ORDER BY Rank ASC', 'project = SER ORDER BY Rank DESC'],
+])('accepts %s through the standard resolver', async (_, broadJql, mobileJql) => {
+  // Equal memberships are consistent with both filters including the whole project.
+  modelSerJira({
+    '/rest/api/3/filter/10238': { id: 10238, jql: broadJql },
+    '/rest/api/3/filter/10239': { id: 10239, jql: mobileJql },
+  }, true)
+
+  expect(await callSerResolver('listChoices')).toMatchObject({
+    state: 'ready', futureSprints: [{ id: '5260', label: 'SER Sprint 4' }],
+  })
+  const reviewed = await callSerResolver('review') as ReviewReply
+  expect(reviewed).toMatchObject({
+    state: 'ready', prediction: { changedIds: [], unresolvedIds: [] },
+  })
+  if (reviewed.state !== 'ready') throw new Error('Expected a complete comparison')
+  expect(reviewed.prediction.rows.map(row => row.issue.key)).toEqual(['SER-1', 'SER-2', 'SER-3'])
+})
+
+it.each([
   ['a direct project response that also omits style', serProjectPath, serBoardProject],
   ['a project IN clause in one saved filter', '/rest/api/3/filter/10238', {
     ...serBroadFilter, jql: serBroadFilter.jql.replace('project = SER', 'project IN (SER)'),
