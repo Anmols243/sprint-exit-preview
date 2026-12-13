@@ -6,7 +6,7 @@ See where Jira issues will go before you close a shared sprint.
 
 ## Problem and audience
 
-Sprint Exit is for Scrum leads and Jira admins who run several boards on one sprint. When those boards show different sets of work, the board used to close the sprint can change where an unfinished issue goes. A ticket the team planned to carry into the next sprint can silently land in the backlog instead.
+Sprint Exit is for Scrum leads and Jira admins who run several boards on one sprint. When those boards show different sets of work, the board used to close the sprint can change where an unfinished issue goes. A ticket the team planned to carry into the next sprint can silently land in the backlog instead. Once work falls into the backlog, it is easy to miss, and the team has to find it and replan it by hand.
 
 ## Features and functionality
 
@@ -16,7 +16,7 @@ Sprint Exit is for Scrum leads and Jira admins who run several boards on one spr
 
 ## How it differs
 
-Apps that automate sprint closure move the work as part of closing. Sprint Exit predicts where each ticket will go before the close and verifies the result afterward. The Scrum lead still chooses the board and closes the sprint in Jira.
+Some Marketplace apps automate sprint closure and move work as part of closing. Sprint Exit predicts where each ticket will go before the close and verifies the result afterward. The Scrum lead still chooses the board and closes the sprint in Jira.
 
 **Build with context. Ship with confidence.** Use the boards' actual membership and status mappings to choose a close path, then check the result against Jira.
 
@@ -42,11 +42,13 @@ Install as a Jira site administrator on a disposable site. Follow the quick star
 
 ## Scope and limitations
 
+Sprint Exit requires Jira Software with company-managed Scrum.
+
 Sprint Exit covers one shared active sprint, two accessible company-managed Scrum boards in one project, and one verified future destination. It requires matching status mappings and filters based on project equality, with optional single-label equality and Rank sorting. It checks up to 200 supported standard issues the caller can see. Same-name destinations are outside the supported scope. If Jira presents indistinguishable choices, rename a future sprint before closing. [Open evidence in the repository](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#gate-audit-and-open-work)
 
 ## Privacy and owner deletion
 
-Sprint Exit leaves Jira records unchanged. Forge storage holds the caller's account ID, Jira metadata, saved predictions, verification history, and optional report references. Records have no automatic expiry. The owner can request permanent deletion of a saved preview and its linked verification history after confirming the action. [Privacy and support](https://github.com/Anmols243/sprint-exit-preview/blob/main/README.md#privacy-and-support)
+Sprint Exit leaves Jira records unchanged. Forge storage holds the caller's account ID, Jira metadata, saved predictions, verification history, and optional report references. Records have no automatic expiry. The owner can permanently delete a saved preview and its linked verification history directly in Sprint Exit after confirming the action. [Privacy and support](https://github.com/Anmols243/sprint-exit-preview/blob/main/README.md#privacy-and-support)
 
 ## Demo video
 
