@@ -42,3 +42,7 @@ Mobile             project = SXJ AND labels = sprint-exit-mobile ORDER BY Rank A
 | Future anchor | Judge Shared Next | To Do | `sprint-exit-mobile` |
 
 Use standard Tasks without subtasks. If Jira shows indistinguishable destination names, keep the active sprint open and rename a future sprint before trying again. [Troubleshooting](../README.md#troubleshooting). [Full judge setup and trial protocol](judge-setup.md).
+
+## Remove a saved preview
+
+Production v3.5.0 includes permanent deletion for the owner. Keep the saved preview until you finish collecting trial evidence. Then use the [owner deletion instructions](judge-setup.md#owner-deletion).

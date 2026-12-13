@@ -47,11 +47,11 @@ Screen-reader playback in Jira and phone-width layout remain unverified.
 
 ## Hosting and permissions
 
-The [Forge manifest](manifest.yml) declares no remotes or external egress permissions. The resolver reads Jira as the caller and stores saved previews and verification records in Forge key-value storage. [Permission details](docs/permissions.md).
+The [Forge manifest](manifest.yml) declares no remotes or external egress permissions. The resolver reads Jira as the caller and stores saved previews and verification records in Forge KVS. Verification and deletion use a Forge Custom Entity write lock. [Permission details](docs/permissions.md).
 
 ## Privacy and support
 
-Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry. This source build adds owner-confirmed deletion of a saved preview and its linked verification history; that feature is not yet deployed in production v3.4.0. The policy describes retention and how to request deletion. [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry. Production v3.5.0 lets owners permanently delete a saved preview and its linked verification history, including optional report references. The action leaves Jira unchanged. If deletion cannot be confirmed, the app reports failure and you can retry with the same ID. The privacy policy wording still needs to reflect the deployed control. [Owner deletion instructions](docs/judge-setup.md#owner-deletion) · [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
 
 For help or to report a problem, use this repository. Include the displayed state and steps to reproduce, and keep private Jira content and installation links out of public reports. [Support](https://github.com/Anmols243/sprint-exit-preview/issues)
 
@@ -68,4 +68,4 @@ npm test
 
 Run `npm run build:status` before Forge lint or deployment to package the status Frame. For the local accessibility-tree check, set `CHROMIUM_PATH` to an Edge or Chromium executable and run `npm run test:status-browser`.
 
-See the [documentation index](docs/README.md) for contributor guides and release evidence.
+See the [architecture](docs/architecture.md), [configuration](docs/configuration.md), and [project documentation index](docs/PROJECT_DOCUMENTATION_INDEX.md) for contributor guides and release evidence.

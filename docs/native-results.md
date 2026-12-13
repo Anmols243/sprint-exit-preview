@@ -258,7 +258,7 @@ Use a new administrator on an independent disposable site with the shared produc
 
 | Gate | Status and evidence |
 | --- | --- |
-| Production installation and health | Current release is v3.3.0. The 2026-12-07 Site B SER recheck passed Ready and the comparison table. Earlier v2.1.0 health on two sites and the v3.0.0 production smoke (preview `31829c52`, Match `aabb89e6`) are historical. A fresh independent-site install remains **OPEN**. |
+| Production installation and health | Production v3.5.0 is deployed and Sites A and B were up to date in Forge CLI. Production UI deletion remains unverified. [Deployment and development deletion evidence](release-evidence.md#production-v350--2026-12-13). The 2026-12-07 Site B SER recheck passed Ready and the comparison table. Earlier v2.1.0 health on two sites and the v3.0.0 production smoke (preview `31829c52`, Match `aabb89e6`) are historical. A fresh independent-site install remains **OPEN**. |
 | Judge sharing link | Regeneration **DONE** in Developer Console on 2026-12-03. Regeneration disabled the old link. The new link loaded the Sprint Exit **For Jira** install flow without error, with **Get app** and Sites A and B as choices. The check ended before any install, upgrade, or uninstall. |
 | Dec 9 board-dependent prediction and native agreement | Passed on both recorded Site B development closures. The summary-edit exercise did not change outcome inputs and the fixture rejected a legitimate status variation. Those limitations remain. |
 | Setup and familiarity | The prior second fixture took 7m26s with parallel sprints enabled. The cold-admin trial remains **OPEN**, including setup time, the under-five-minute flow, and comprehension answers. |
@@ -273,7 +273,7 @@ Use a new administrator on an independent disposable site with the shared produc
 
 At the 2026-12-03 link regeneration, Developer Console showed **Sharing with anyone**, company **Sprint Exit**, a privacy-policy link, and **Stores personal data? No**. The deployment shown at that time was **2026-11-28 15:12:47 UTC**. [Support profile](https://github.com/Anmols243)
 
-On **2026-12-06**, the owner confirmed that Developer Console Distribution was corrected to **Stores personal data? Yes** for production v3.1.0. The updated policy discloses the caller's Atlassian account ID, Jira metadata and predictions, verification history, and optional report text in Forge storage. The app has no automatic expiry or deletion path for those records. The privacy correction used the existing judge link. [Updated privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+On **2026-12-06**, the owner confirmed that Developer Console Distribution was corrected to **Stores personal data? Yes** for production v3.1.0. The updated policy discloses the caller's Atlassian account ID, Jira metadata and predictions, verification history, and optional report text in Forge storage. Records still have no automatic expiry. That release predated owner deletion. The privacy correction used the existing judge link. The policy wording still needs to cover the control shipped in v3.5.0. [Updated privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
 
 ### Status announcement accessibility
 

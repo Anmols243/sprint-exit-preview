@@ -4,7 +4,7 @@ The rows below account for every scope in the [manifest](../manifest.yml). Direc
 
 | Scope | Where used | Why |
 | --- | --- | --- |
-| `storage:app` | [Resolver repositories](../src/index.ts) | Read and save locked previews and verification records in Forge key-value storage. |
+| `storage:app` | [Resolver repositories](../src/index.ts) and [write lock](../src/previews/write-lock.ts) | Read, save, and delete owned preview and verification records in Forge KVS. Coordinate deletion and verification through the Custom Entity write lock. |
 | `read:jira-work` | [Jira transport](../src/jira/transport.ts) and [verification](../src/verification/record.ts) | Classic scope listed for Get filter, Get project, Get issue type, and JQL issue search. These reads check scope, issue type, and current Jira visibility and outcomes. |
 | `read:board-scope:jira-software` | [Jira transport](../src/jira/transport.ts) and [verification](../src/verification/record.ts) | Read accessible boards and closing-board backlog evidence. |
 | `read:board-scope.admin:jira-software` | [Jira transport](../src/jira/transport.ts) | Jira lists it for reads of board configuration and full board project coverage. Sprint Exit checks mappings and project scope. |

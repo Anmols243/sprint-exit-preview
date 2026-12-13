@@ -1,5 +1,7 @@
 # Sprint Exit documentation
 
+The [Project Documentation Index](PROJECT_DOCUMENTATION_INDEX.md) maps the full documentation set and applicability decisions.
+
 ## Using Sprint Exit
 
 - [Quick start](quick-start.md) walks through the disposable Jira sample.

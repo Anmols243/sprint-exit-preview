@@ -12,3 +12,21 @@ Run `npm test` for the Vitest suite. To run a single file, use `npm test -- test
 Set `CHROMIUM_PATH` to an installed Edge or Chromium executable, then run `npm run test:status-browser`. The script builds the status Frame and checks it in a local browser. Jira-hosted screen-reader behavior requires a separate live check.
 
 For a disposable Jira walkthrough, follow the [quick start](quick-start.md). Use the [judge trial protocol](judge-setup.md) when collecting independent Jira outcomes. The [native results ledger](native-results.md) records the scope and limitations of prior observations.
+
+## Release test plan
+
+| Path | Acceptance and coverage |
+| --- | --- |
+| Discover and compare | Use the supported two-board fixture with a distinct future sprint. Compare exact issue sets independently in native Jira. Denials, missing pages, incompatible mappings and unsupported subtasks must block a complete lock. Local capture and stress tests exercise these branches. |
+| Review, lock and reopen | Reject drift after review. Check that another owner gets the same unavailable result as a missing record, and that loss of Jira access suppresses saved details. Use the snapshot and resolver tests for regressions. |
+| Native close and verify | Use the [judge setup](judge-setup.md) on disposable data. Keep Pending until complete observations agree. Record what Jira shows independently and preserve any mismatch or excluded case in the [native results](native-results.md). |
+| Owner deletion | Exercise confirmation and cancel, linked history removal, no Jira writes, generic denial, partial failure and retry, and delete/verify concurrency. Use [deletion](../tests/deletion.test.ts), [write lock](../tests/write-lock.test.ts), [stress](../tests/stress.test.ts), and [preview view](../tests/preview-view.test.ts) tests. The development UI pass and production coverage boundary are in the [release evidence](release-evidence.md). |
+| Status announcements | The local browser check exercises the Frame live region. It does not establish the behavior of assistive technology in the Jira host. |
+
+A release candidate passes local verification when clean install, typecheck, the full suite, and the status build pass. A live trial passes only when its recorded evidence meets the judge protocol for the named build, site, caller and fixture. Same-name future destinations are unsupported and excluded from acceptance. Timing and comparison claims require their own evidence.
+
+## Open questions
+
+- Can a safe live N02 run induce a second-page Jira read failure? The harness already covers it. Live N02 remains open on both sites.
+- When can an independent-site, uncoached cold-admin trial, paired benchmark, or hands-on incumbent comparison be recorded?
+- When can production UI deletion, hosted lock recovery, Jira screen-reader playback, and phone-width layout be checked separately?
