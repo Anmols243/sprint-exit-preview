@@ -45,4 +45,4 @@ Use standard Tasks without subtasks. If Jira shows indistinguishable destination
 
 ## Remove a saved preview
 
-Production v3.5.0 includes permanent deletion for the owner. Keep the saved preview until you finish collecting trial evidence. Then use the [owner deletion instructions](judge-setup.md#owner-deletion).
+Since v3.5.0, owners can permanently delete their saved previews. Keep the saved preview until you finish collecting trial evidence. Then use the [owner deletion instructions](judge-setup.md#owner-deletion).

@@ -75,3 +75,11 @@ API evidence: installed `@forge/kvs` transaction types accept `entityName` plus 
 At this checkpoint hosted Custom Entity transaction behavior and crash/retry had no live evidence. The production release entry records index provisioning and the later development deletion pass. Hosted concurrent verification, stale reclaim after a crash, and modal focus and screen-reader playback remain unverified.
 
 Local validation for recoverable locks: focused write-lock/deletion/stress tests passed 26/26. npm ci completed; typecheck passed; the full suite passed 223 tests in 11 files; build:status passed; production Forge lint reported No issues found; git diff --check passed. npm ci retained six moderate advisories and existing peer/install-script warnings. Tests include live-lock blocking, stale reclaim, own-token release, foreign-token refusal, concurrent reclaim with one mutating winner, interrupted deletion retry, verification serialization, exact 60-second boundary, delayed acquisition refusal, and the entity adapter using conditional transaction filters. The first new-suite run failed because the lock module did not yet exist. These are harness/type/lint results, not hosted storage evidence.
+
+## Production v3.6.0 · 2026-12-13
+
+Forge deployed `5e0fcfc740890330b525ff4869307f981475856b` to production at 12:31:56 UTC and assigned version v3.6.0. The deployed commit declares package version 3.5.1 in `package.json`.
+
+`git diff 5051b1e 5e0fcfc -- src manifest.yml` shows changes only in `src/frontend/index.tsx`. It restores UTF-8 separators, an apostrophe, and an ellipsis in the verification UI, and uses the restored separator to split the operator-confirmed report reference. The manifest and scopes are unchanged.
+
+**Fresh-site verification** — Not yet recorded.
