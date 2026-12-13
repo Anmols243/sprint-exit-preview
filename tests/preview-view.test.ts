@@ -432,3 +432,56 @@ test('failed deletion gives partial-failure guidance without showing success or 
     expect(tables()).toHaveLength(0)
   } finally { await act(async () => page.unmount()); mockedInvoke.mockReset() }
 })
+
+
+test.each(['success', 'partial', 'missing', 'network'] as const)(
+  'keeps exactly one persistent Frame through deletion %s and cancel', async outcome => {
+    const mockedInvoke = vi.mocked(invoke)
+    const saved = { ...demoReply, state: 'fresh', id: 'saved', savedAt: '2026-12-12T00:00:00Z' }
+    const deletion = Promise.withResolvers<unknown>()
+    mockedInvoke.mockImplementation((method, payload) => {
+      if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+      if (method === 'open') return Promise.resolve(saved)
+      if (method === 'deletePreview') return deletion.promise
+      throw Error(method)
+    })
+    const { page, editId, click, tables, announcements } = await mountPage()
+    const frame = page.root.findByType('Frame')
+    const single = () => {
+      const frames = page.root.findAllByType('Frame')
+      expect(frames).toHaveLength(1)
+      expect(frames[0]).toBe(frame)
+    }
+    try {
+      single()
+      await editId('saved'); single()
+      await click('Open saved preview'); single()
+      const rowCount = tables().length
+      await click('Delete saved preview'); single()
+      await click('Cancel'); single()
+      expect(tables()).toHaveLength(rowCount)
+      expect(mockedInvoke.mock.calls.filter(([method]) => method === 'deletePreview')).toHaveLength(0)
+      await click('Delete saved preview'); single()
+      await click('Permanently delete'); single()
+      expect(announcements()).toEqual(['Deleting saved preview\u2026'])
+      await act(async () => {
+        if (outcome === 'network') deletion.reject(Error('transport'))
+        else deletion.resolve(outcome === 'success' ? { state: 'deleted' }
+          : outcome === 'missing' ? { state: 'unavailable', reason: 'access' }
+          : { state: 'incomplete', reasons: ['deletion-incomplete'] })
+      })
+      single()
+      const message = outcome === 'success'
+        ? 'Saved preview and linked verification history deleted. This cannot be undone.'
+        : outcome === 'missing' ? 'Saved preview not found or not owned by your account. Nothing was deleted.'
+        : 'Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.'
+      expect(announcements()).toEqual([message])
+      expect(page.root.findAllByType('Text').map(text => text.props.children)).toContain(message)
+      expect(tables()).toHaveLength(0)
+      await editId('another'); single()
+      expect(announcements()[0]).not.toBe(message)
+      await click('Open saved preview'); single()
+      expect(announcements()[0]).not.toBe(message)
+    } finally { await act(async () => page.unmount()); mockedInvoke.mockReset() }
+  },
+)

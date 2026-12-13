@@ -564,35 +564,41 @@ function CaptureContent({ capture, draftBoardLabels, onVerificationFailure, onVe
 
 // Operate-mode UI contract: explicit modal confirmation, Cancel first, destructive action
 // named in full, generic status announcements, no Jira changes or record counts.
-function DeletePreviewControl({ id, onStart, onDeleted }: { id: string; onStart: () => void; onDeleted: () => void }) {
+function DeletePreviewControl({ id, onStart, onDeleted, onStatus }: {
+  id: string; onStart: () => void; onDeleted: () => void; onStatus: (message: string) => void
+}) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false }, [])
+  function announce(message: string) {
+    setMessage(message)
+    onStatus(message)
+  }
   async function remove() {
     if (busy) return
     setBusy(true)
-    setMessage('Deleting saved preview\u2026')
     onStart()
+    announce('Deleting saved preview\u2026')
     try {
       const reply = await invoke('deletePreview', { id, confirmed: true })
       if (!alive.current) return
       if (reply.state === 'deleted') {
         setConfirm(false)
-        setMessage('Saved preview and linked verification history deleted. This cannot be undone.')
         onDeleted()
+        announce('Saved preview and linked verification history deleted. This cannot be undone.')
       } else if (reply.state === 'unavailable' && reply.reason === 'access') {
         setConfirm(false)
-        setMessage('Saved preview not found or not owned by your account. Nothing was deleted.')
+        announce('Saved preview not found or not owned by your account. Nothing was deleted.')
       } else {
         setConfirm(false)
-        setMessage('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
+        announce('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
       }
     } catch {
       if (alive.current) {
         setConfirm(false)
-        setMessage('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
+        announce('Deletion could not be confirmed and may be partial. Retry with the same preview ID. If it remains blocked, contact support.')
       }
     } finally { if (alive.current) setBusy(false) }
   }
@@ -607,7 +613,6 @@ function DeletePreviewControl({ id, onStart, onDeleted }: { id: string; onStart:
       </ModalFooter>
     </Modal>}
     {message && <Text>{message}</Text>}
-    {message && <StatusAnnouncement message={message} />}
   </Stack>
 }
 
@@ -617,6 +622,7 @@ export function App() {
   const [savedId, setSavedId] = useState('')
   const [capture, setCapture] = useState<Capture>()
   const [verificationStatus, setVerificationStatus] = useState('')
+  const [deletionStatus, setDeletionStatus] = useState('')
   const choiceRequest = useRef<symbol | null>(null)
   const captureRequest = useRef<{ action: CaptureAction } | null>(null)
 
@@ -654,6 +660,7 @@ export function App() {
   }, [loadChoices])
 
   function clearCapture() {
+    setDeletionStatus('')
     captureRequest.current = null
     setCapture(undefined)
   }
@@ -672,6 +679,7 @@ export function App() {
 
   async function capturePreview(action: CaptureAction, read: () => Promise<CaptureReply>) {
     if (captureRequest.current) return
+    setDeletionStatus('')
     const request = { action }
     captureRequest.current = request
     setCapture({ action })
@@ -734,7 +742,7 @@ export function App() {
   return (
     <Stack space="space.300">
       <Text>Expected outcomes use the Jira boards, sprints and issues visible to your account.</Text>
-      <StatusAnnouncement message={(capture?.reply?.state === 'closed' && verificationStatus) ||
+      <StatusAnnouncement message={deletionStatus || (capture?.reply?.state === 'closed' && verificationStatus) ||
         captureAnnouncement(choices, capture)} />
 
       <Stack space="space.150">
@@ -777,6 +785,7 @@ export function App() {
           <Label labelFor="preview-id">Saved preview ID</Label>
           <Textfield id="preview-id" name="preview-id" value={savedId} maxLength={128} onChange={event => {
             if (capture?.action === 'open' || captureRequest.current?.action === 'open') clearCapture()
+            setDeletionStatus('')
             setSavedId(event.target.value)
           }} />
         </Stack>
@@ -784,7 +793,7 @@ export function App() {
           <Button isDisabled={!canOpen} onClick={openSaved}>Open saved preview</Button>
         </Inline>
         {/^[a-zA-Z0-9_-]{1,128}$/.test(previewId) && <DeletePreviewControl key={previewId} id={previewId}
-          onStart={clearCapture} onDeleted={clearCapture} />}
+          onStart={clearCapture} onDeleted={clearCapture} onStatus={setDeletionStatus} />}
         {capture?.action === 'open' && <CaptureContent capture={capture} draftBoardLabels={draftBoardLabels}
           onVerificationStatus={setVerificationStatus}
           onVerificationFailure={reply => setCapture(current => current === capture
