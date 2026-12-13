@@ -22,7 +22,7 @@ Sprint Exit reads Jira using your permissions. It saves previews and verificatio
 
 The submission text provides the signed installation link. Open it as a Jira site administrator, choose your site and Jira, review the requested permissions, and install.
 
-Open **Sprint Exit** from the sample project's navigation. [Follow the quick start](docs/quick-start.md).
+Open **Sprint Exit** from the sample project's navigation. [Follow the quick start](docs/quick-start.md). For prior Jira trials, see [verified scenarios](docs/verified-scenarios.md).
 
 ## Supported scope
 
