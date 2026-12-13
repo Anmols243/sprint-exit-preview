@@ -1,4 +1,4 @@
-﻿# Configuration
+# Configuration
 
 | Setting | Source | Current value or behavior |
 | --- | --- | --- |

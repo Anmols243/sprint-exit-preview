@@ -1,4 +1,4 @@
-﻿# Development
+# Development
 
 Use Node.js 24 with npm 11 as declared in [package.json](../package.json). Run the following from the app checkout.
 

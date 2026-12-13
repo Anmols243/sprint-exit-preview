@@ -1,4 +1,4 @@
-﻿# Architecture
+# Architecture
 
 Sprint Exit is a Jira project page built with Forge UI Kit. The [manifest](../manifest.yml) connects it to the [resolver](../src/index.ts). Keep the published [supported scope](../README.md#supported-scope) in view when changing any stage.
 

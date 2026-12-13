@@ -329,23 +329,23 @@ function VerificationObservation({ observation, rows, boardId, boardLabel, previ
     <Stack space="space.200">
       <SectionMessage title={previous ? 'Previous mismatch' : title} appearance={appearance}>
         <Text>{copy}</Text>
-        <Text>Jira closing board ? {boardLabel}</Text>
-        <Text>Observed at ? {when}</Text>
-        <Text>Verification ID ? {verificationId}</Text>
+        <Text>Jira closing board · {boardLabel}</Text>
+        <Text>Observed at · {when}</Text>
+        <Text>Verification ID · {verificationId}</Text>
       </SectionMessage>
       {references.length > 0 && <Stack space="space.050">
         <Text><Strong>Evidence sources</Strong></Text>
         {references.map((reference, index) => {
           const reportLabel = 'Operator-confirmed Jira completed-work report'
-          const separator = reportLabel + ' ? '
+          const separator = reportLabel + ' · '
           return reference.startsWith(separator)
             ? <Stack key={index} space="space.050"><Text>{reportLabel}</Text><Text>{reference.slice(separator.length)}</Text></Stack>
             : <Text key={index}>{reference}</Text>
         })}
       </Stack>}
       {result.state === 'mismatch' && result.missingIds.length > 0 &&
-        <Text>Missing from settled evidence ? {result.missingIds.map(id => keys.get(id) ?? id).join(', ')}</Text>}
-      {unexpected.length > 0 && <Text>Unexpected in settled evidence ? {unexpected.join(', ')}</Text>}
+        <Text>Missing from settled evidence · {result.missingIds.map(id => keys.get(id) ?? id).join(', ')}</Text>}
+      {unexpected.length > 0 && <Text>Unexpected in settled evidence · {unexpected.join(', ')}</Text>}
       <DynamicTable
         caption={caption}
         label={caption}
@@ -464,7 +464,7 @@ function ClosedVerification({ preview, onAccessFailure, onStatus }: {
               maxLength={4200} isDisabled={pending} isInvalid={ids !== '' && invalidIds} onChange={event => setIds(event.target.value)} />
             <Text>{ids && invalidIds
               ? 'Enter up to 200 unique numeric issue IDs.'
-              : 'Enter the numeric issue IDs from Jira?s completed-work report, separated by commas or new lines.'}</Text>
+              : 'Enter the numeric issue IDs from Jira’s completed-work report, separated by commas or new lines.'}</Text>
           </Stack>
           <Stack space="space.050">
             <Label labelFor="completion-reference">Jira completed-work report reference</Label>
@@ -481,7 +481,7 @@ function ClosedVerification({ preview, onAccessFailure, onStatus }: {
             {showReport ? 'Use Jira issue evidence' : 'Use a completed-work report'}
           </Button>
         </Inline>
-        {pending && <SectionMessage title="Checking Jira outcomes?" appearance="information">
+        {pending && <SectionMessage title="Checking Jira outcomes…" appearance="information">
           <Text>Reading caller-visible Jira evidence.</Text>
         </SectionMessage>}
         {failure && <CaptureFailure result={failure} verification />}

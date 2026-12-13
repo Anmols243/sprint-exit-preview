@@ -1,6 +1,6 @@
 # Verified scenarios
 
-This page summarizes the [native results ledger](native-results.md). Entries span several recorded builds. ?Reported pass? means the ledger supplies a verdict. Where the ledger has no observed issue sets, the table labels the counts as planned. Counts are destination / backlog / completed and exclude existing destination anchors.
+This page summarizes the [native results ledger](native-results.md). Entries span several recorded builds. “Reported pass” means the ledger supplies a verdict. Where the ledger has no observed issue sets, the table labels the counts as planned. Counts are destination / backlog / completed and exclude existing destination anchors.
 
 ## Recorded Jira exercises
 

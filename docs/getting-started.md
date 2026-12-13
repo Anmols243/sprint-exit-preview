@@ -1,4 +1,4 @@
-﻿# Getting started
+# Getting started
 
 Use the [quick start](quick-start.md) to install Sprint Exit from the signed submission link and run the sample in a disposable Jira project. It covers the required permissions, board filters, sprint and issue setup, and the expected results.
 

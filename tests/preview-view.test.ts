@@ -29,7 +29,7 @@ vi.mock('@forge/react', () => ({
   Modal: 'Modal', ModalHeader: 'ModalHeader', ModalTitle: 'ModalTitle', ModalBody: 'ModalBody', ModalFooter: 'ModalFooter',
   Box: 'Box', Button: 'Button', DynamicTable: 'DynamicTable', Frame: 'Frame', Heading: 'Heading', Inline: 'Inline',
   Label: 'Label', LoadingButton: 'LoadingButton', SectionMessage: 'SectionMessage', Select: 'Select', Stack: 'Stack',
-  Strong: 'Strong', Text: 'Text', Textfield: 'Textfield',
+  Strong: 'Strong', Text: 'Text', TextArea: 'TextArea', Textfield: 'Textfield',
   xcss: (styles: unknown) => styles,
 }))
 
@@ -485,3 +485,75 @@ test.each(['success', 'partial', 'missing', 'network'] as const)(
     } finally { await act(async () => page.unmount()); mockedInvoke.mockReset() }
   },
 )
+
+
+function mockClosedVerification(reference: string) {
+  const recording = Promise.withResolvers<RecordVerificationReply>()
+  const saved = {
+    state: 'closed', id: 'saved-preview', savedAt: '2026-11-27T13:00:00Z',
+    selection: demoReply.selection, boardLabels: demoReply.boardLabels, prediction: demoReply.prediction,
+    verification: [{
+      boardId: '21',
+      latest: {
+        verificationId: 'observation-1',
+        observedAt: '2026-11-27T13:05:00Z',
+        references: [reference],
+        result: { state: 'mismatch', missingIds: ['10003'], unexpectedIds: ['10004'], changed: [] },
+        observed: [{ issueId: '10004', outcome: 'destination' }],
+      },
+    }],
+  } satisfies OpenReply
+  vi.mocked(invoke).mockImplementation((method, payload) => {
+    if (method === 'listChoices') return Promise.resolve(phasedChoices(payload))
+    if (method === 'open') return Promise.resolve(saved)
+    if (method === 'recordVerification') return recording.promise
+    throw new Error('Unexpected invocation: ' + method)
+  })
+  return { id: saved.id, recording }
+}
+
+test('renders verification text without corrupted separators or apostrophes', async () => {
+  const { id, recording } = mockClosedVerification('Jira destination sprint')
+  const { page, change, click, editId } = await mountPage()
+  try {
+    await editId(id)
+    await click('Open saved preview')
+    await change('verification-board', '21')
+    await click('Use a completed-work report')
+
+    const lines = page.root.findAllByType('Text').map(node => node.children.join(''))
+    expect(lines.join('\n')).not.toMatch(/ \? |\p{L}\?s/gu)
+    expect(lines).toContain('Verification ID \u00b7 observation-1')
+    expect(lines).toContain('Missing from settled evidence \u00b7 TEAM-10003')
+    expect(lines).toContain('Unexpected in settled evidence \u00b7 10004')
+
+    await click('Use Jira issue evidence')
+    await act(async () => { page.root.findByType('LoadingButton').props.onClick() })
+    expect(page.root.findAllByType('SectionMessage').map(node => node.props.title))
+      .toContain('Checking Jira outcomes\u2026')
+    await act(async () => { recording.resolve({ state: 'unavailable', reason: 'request-failed' }) })
+  } finally {
+    await act(async () => page.unmount())
+    vi.mocked(invoke).mockReset()
+  }
+})
+
+test('renders the confirmed report label and reference on separate lines', async () => {
+  const label = 'Operator-confirmed Jira completed-work report'
+  const reference = 'Sample report 17'
+  const { id } = mockClosedVerification(label + ' \u00b7 ' + reference)
+  const { page, change, click, editId } = await mountPage()
+  try {
+    await editId(id)
+    await click('Open saved preview')
+    await change('verification-board', '21')
+
+    const lines = page.root.findAllByType('Text').map(node => node.children.join(''))
+    const labelIndex = lines.indexOf(label)
+    expect(labelIndex).toBeGreaterThanOrEqual(0)
+    expect(lines[labelIndex + 1]).toBe(reference)
+  } finally {
+    await act(async () => page.unmount())
+    vi.mocked(invoke).mockReset()
+  }
+})

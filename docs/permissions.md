@@ -1,4 +1,4 @@
-﻿# Forge permissions
+# Forge permissions
 
 The rows below account for every scope in the [manifest](../manifest.yml). Direct usage means the application calls the listed route or storage API. Some Jira routes list granular scopes for related response data, even though Sprint Exit only reads the fields it needs. A scope listed by Jira for a route already called by the app is usage evidence. It does not establish that the scope is independently necessary alongside the classic scope.
 

@@ -51,7 +51,7 @@ The tests cover Jira capture, deterministic predictions, and snapshot ownership,
 - [Task 3 predictor review](archive/task-3-REVIEW.md)
 
 
-## Owner deletion source change ? 2026-12-12
+## Owner deletion source change · 2026-12-12
 
 This source checkpoint preceded the production release. It adds explicit owner-confirmed deletion of a saved preview and all linked verification observations. The owner comes from Forge context. Missing and other-owner records are indistinguishable, with no stored details or counts returned. Deletes are read back before success; observations are removed newest-first and the snapshot last. Partial failure does not report success and can be retried with the same ID. A shared conditional-insert write lock prevents verification appends racing with deletion. No Jira write, scope, manifest, dependency, version, TTL, or automatic expiry change.
 
@@ -62,7 +62,7 @@ The public privacy wording remained open at this checkpoint. See the production 
 Local validation: the first deletion run failed all six cases because the resolver was absent. The first confirmation UI test failed because the deletion control was absent. Final validation passed npm ci, typecheck, 213 tests across 10 files, build:status, production Forge lint (No issues found), and git diff --check. npm ci reported six moderate dependency advisories and peer/install-script warnings; dependency versions were unchanged. The test suite covers deletion, another preview remaining intact, spoofed owner/missing indistinguishability, explicit confirmation, reopen after deletion, partial failure/retry, unconfirmed removal, verification/deletion serialization, and UI success/failure. Full GSD phase orchestration is unavailable without a roadmap phase; the scoped UI contract is recorded locally under ignored .planning/ui-reviews/. The confirmation UI was reviewed against the fetched Web Interface Guidelines and Impeccable Operate-mode guidance. No live UI or deletion acceptance is claimed.
 
 
-## Recoverable owner-deletion write locks ? 2026-12-12
+## Recoverable owner-deletion write locks · 2026-12-12
 
 This pre-release checkpoint addressed the lock recovery limitation in the preceding entry. The manifest change declares Custom Entity `preview-write-lock` with string attributes `token` and `acquiredAt`. Preview and verification KVS records retain their existing keys. Lock keys retain `preview-write:<SHA256(JSON.stringify([owner, previewId]))>`, now in the entity namespace. The previous basic-KVS locking implementation was never deployed; no production lock migration is needed.
 
