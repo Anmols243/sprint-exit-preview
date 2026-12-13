@@ -4,6 +4,12 @@
 
 Before closing a shared sprint in one Jira project, compare how two company-managed Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
 
+## Board comparison
+
+![Sprint Exit compares two Jira boards. Demo issue SXS-2 would return to the backlog from Mobile and move to the destination sprint from All Engineering.](docs/images/board-comparison.png)
+
+*Screenshot from a disposable Jira demo project.*
+
 ## How it works
 
 1. **Preview.** Select two closing boards, their shared active sprint, and an eligible future destination. Review the changed issues first, then the complete visible comparison.
@@ -69,3 +75,7 @@ npm test
 Run `npm run build:status` before Forge lint or deployment to package the status Frame. For the local accessibility-tree check, set `CHROMIUM_PATH` to an Edge or Chromium executable and run `npm run test:status-browser`.
 
 See the [architecture](docs/architecture.md), [configuration](docs/configuration.md), and [project documentation index](docs/PROJECT_DOCUMENTATION_INDEX.md) for contributor guides and release evidence.
+
+## License
+
+[MIT](LICENSE).

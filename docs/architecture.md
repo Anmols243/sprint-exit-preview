@@ -38,4 +38,4 @@ Deletion validates owner and confirmation, walks both boards' observation histor
 
 The [configuration guide](configuration.md) lists the capture request and visible-issue budgets and the snapshot size guard. Missing pages or conflicting inputs can make a preview Incomplete. Changes between review and lock can make it Stale. Reopen with insufficient Jira access suppresses saved details. Incomplete or unsettled post-close observations remain Pending. The supported scope and observed limits are documented in the [native results](native-results.md).
 
-The standalone development resolver is for fixture probes. The deployed resolver derives eligibility from caller-visible Jira metadata. The [stack decision](adr/001-tech-stack-selection.md) records the design trade-offs and evidence.
+The standalone development resolver is for fixture probes. The deployed resolver derives eligibility from caller-visible Jira metadata. Forge UI Kit keeps the comparison on the Jira project page. The status Frame supplies the live region. The write lock uses conditional Custom Entity operations so a stale-lock retry cannot overwrite a competing holder.
