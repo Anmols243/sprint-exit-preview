@@ -29,4 +29,4 @@ Sprint Exit is an existing Forge app. The manifest, source, tests, CI, and relea
 
 ## Open questions
 
-Which open [live checks](testing.md#open-questions) will get an operator and a disposable fixture? Who will approve the pending public [privacy wording](release-evidence.md#production-v350--2026-12-13) and validate the [operational recovery path](ops/RUNBOOK.md#open-questions)?
+Which open [live checks](testing.md#open-questions) will get an operator and a disposable fixture? Who will validate the [operational recovery path](ops/RUNBOOK.md#open-questions)?

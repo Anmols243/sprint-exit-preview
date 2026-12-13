@@ -6,7 +6,7 @@ Forge deployed source revision `5051b1e51fa0e57b386edc0b19ba5da0220af753` to pro
 
 **Development v4.8.0, 2026-12-13 — reported live PASS.** Cancel preserved the saved preview. A confirmed delete announced success in the status Frame. Reopening the same ID showed Unavailable. **Production UI deletion was not separately tested.** Production availability follows the deployment record, and the behavior contract follows the [resolver](../src/index.ts) and [deletion tests](../tests/deletion.test.ts).
 
-Owners can permanently remove a saved preview and its linked verification history, including optional report references. Jira is unchanged and stored records have no automatic expiry. Partial failure is never success. Retry with the same ID or contact support if blocked. The [privacy gist](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38) still needs this wording, while retaining its existing data, storage, and support disclosures.
+Owners can permanently remove a saved preview and its linked verification history, including optional report references. Jira is unchanged and stored records have no automatic expiry. Partial failure is never success. Retry with the same ID or contact support if blocked. The [privacy gist](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38) was updated on 2026-12-13 to cover owner deletion, no automatic expiry, retry and support after partial deletion, and the Custom Entity write lock.
 
 ## Archived README evidence
 
@@ -57,7 +57,7 @@ This source checkpoint preceded the production release. It adds explicit owner-c
 
 At this checkpoint, a terminated invocation could leave a write lock requiring support recovery. The next checkpoint added stale-lock recovery. Live Forge deletion, modal focus, keyboard and screen-reader playback, and crash recovery had not been exercised at this point.
 
-The public privacy wording remained open at this checkpoint. See the production release entry above for the wording owed.
+The public privacy wording remained open at this checkpoint. See the production release entry above for the published update.
 
 Local validation: the first deletion run failed all six cases because the resolver was absent. The first confirmation UI test failed because the deletion control was absent. Final validation passed npm ci, typecheck, 213 tests across 10 files, build:status, production Forge lint (No issues found), and git diff --check. npm ci reported six moderate dependency advisories and peer/install-script warnings; dependency versions were unchanged. The test suite covers deletion, another preview remaining intact, spoofed owner/missing indistinguishability, explicit confirmation, reopen after deletion, partial failure/retry, unconfirmed removal, verification/deletion serialization, and UI success/failure. Full GSD phase orchestration is unavailable without a roadmap phase; the scoped UI contract is recorded locally under ignored .planning/ui-reviews/. The confirmation UI was reviewed against the fetched Web Interface Guidelines and Impeccable Operate-mode guidance. No live UI or deletion acceptance is claimed.
 

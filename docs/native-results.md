@@ -273,7 +273,7 @@ Use a new administrator on an independent disposable site with the shared produc
 
 At the 2026-12-03 link regeneration, Developer Console showed **Sharing with anyone**, company **Sprint Exit**, a privacy-policy link, and **Stores personal data? No**. The deployment shown at that time was **2026-11-28 15:12:47 UTC**. [Support profile](https://github.com/Anmols243)
 
-On **2026-12-06**, the owner confirmed that Developer Console Distribution was corrected to **Stores personal data? Yes** for production v3.1.0. The updated policy discloses the caller's Atlassian account ID, Jira metadata and predictions, verification history, and optional report text in Forge storage. Records still have no automatic expiry. That release predated owner deletion. The privacy correction used the existing judge link. The policy wording still needs to cover the control shipped in v3.5.0. [Updated privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+On **2026-12-06**, the owner confirmed that Developer Console Distribution was corrected to **Stores personal data? Yes** for production v3.1.0. The updated policy discloses the caller's Atlassian account ID, Jira metadata and predictions, verification history, and optional report text in Forge storage. Records still have no automatic expiry. That release predated owner deletion. The privacy correction used the existing judge link. The December 13, 2026 update covers the owner deletion control shipped in v3.5.0. [Updated privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
 
 ### Status announcement accessibility
 

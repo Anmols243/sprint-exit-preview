@@ -51,7 +51,7 @@ The [Forge manifest](manifest.yml) declares no remotes or external egress permis
 
 ## Privacy and support
 
-Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry. Production v3.5.0 lets owners permanently delete a saved preview and its linked verification history, including optional report references. The action leaves Jira unchanged. If deletion cannot be confirmed, the app reports failure and you can retry with the same ID. The privacy policy wording still needs to reflect the deployed control. [Owner deletion instructions](docs/judge-setup.md#owner-deletion) · [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
+Sprint Exit stores personal data, including your Atlassian account ID, captured Jira metadata, predictions, verification history, and optional report references. Records have no automatic expiry. Production v3.5.0 lets owners permanently delete a saved preview and its linked verification history, including optional report references. The action leaves Jira unchanged. If deletion cannot be confirmed, the app reports failure and you can retry with the same ID. The privacy policy describes deletion, what to do if it is incomplete, and the write lock. [Owner deletion instructions](docs/judge-setup.md#owner-deletion) · [Privacy policy](https://gist.github.com/Anmols243/28d9ab8effdacbd8b981548e51e0bc38)
 
 For help or to report a problem, use this repository. Include the displayed state and steps to reproduce, and keep private Jira content and installation links out of public reports. [Support](https://github.com/Anmols243/sprint-exit-preview/issues)
 
