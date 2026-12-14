@@ -34,7 +34,8 @@ function fixture(count = 200, mixed = false) {
   const snapshots = new Map<string, Snapshot>()
   type Slot = Parameters<Parameters<typeof makeVerificationRepo>[0]['insert']>[1]
   const observations = new Map<string, Slot>()
-  // Full pages on the broad board and sprint; Mobile has three full pages at the limit.
+  // Mixed case exercises exclusions. Lockable cases require full board membership.
+  const mobileCount = mixed ? 150 : count
   const issues = Array.from({ length: Math.max(202, count) }, (_, index) => ({
     id: String(10001 + index), key: 'TEAM-' + (10001 + index), index,
   }))
@@ -57,7 +58,7 @@ function fixture(count = 200, mixed = false) {
     const scoped = query?.reconcileIssues ? new Set(query.reconcileIssues.split(',')) : undefined
     const eligible = scoped ? members.filter(issue => scoped.has(issue.id)) : members
     const status = (index: number) => mixed && index === 3 ? '999'
-      : index === 0 && state.drift ? '2' : index < 150 && index % 3 === 2 ? '3' : '1'
+      : index === 0 && state.drift ? '2' : index < mobileCount && index % 3 === 2 ? '3' : '1'
     const page = (rows: readonly unknown[]) => {
       expect(query?.maxResults).toBe('50')
       const start = Number(query?.nextPageToken ?? 0)
@@ -69,22 +70,22 @@ function fixture(count = 200, mixed = false) {
 
     if (path === '/rest/api/3/search/jql') return page(eligible.map(({ id, key }) => ({ id, key })))
     if (path === software + '/sprint/108/issue') {
-      return page(eligible.filter(({ index }) => index < 150 && status(index) !== '3').map(({ id }) => ({ id })))
+      return page(eligible.filter(({ index }) => index < mobileCount && status(index) !== '3').map(({ id }) => ({ id })))
     }
     if (path === software + '/board/21/backlog') return page([])
     if (path === software + '/board/22/backlog') {
-      return page(eligible.filter(({ index }) => index >= 150).map(({ id }) => ({ id })))
+      return page(eligible.filter(({ index }) => index >= mobileCount).map(({ id }) => ({ id })))
     }
     if ([sourcePath, mobilePath, broadPath].includes(path)) {
       if (path === sourcePath && query?.nextPageToken === '50' && state.failPageTwo) {
         return { status: state.failPageTwo, body: { issue: 'RESTRICTED-1' } }
       }
-      return page(eligible.filter(({ index }) => path !== mobilePath || index < 150).map(({ id, key, index }) => ({
+      return page(eligible.filter(({ index }) => path !== mobilePath || index < mobileCount).map(({ id, key, index }) => ({
         id, key, fields: {
           project: { id: '30' }, status: { id: status(index), name: 'Status ' + status(index) },
           issuetype: { id: '50', subtask: mixed && index === 1 },
           subtasks: mixed && index === 0 ? [{ id: '10002' }] : [],
-          sprint: !state.closed ? sprint : index < 150 && status(index) !== '3' ? destination : null,
+          sprint: !state.closed ? sprint : index < mobileCount && status(index) !== '3' ? destination : null,
         },
       })))
     }
@@ -140,7 +141,8 @@ test('reads every issue page at 200 and surfaces unsupported and unmapped rows',
   expect(view.allRows.map(row => row.issue.id)).toEqual(Array.from({ length: 200 }, (_, index) => String(10001 + index)))
   expect(view.allRows.slice(0, 4).map(row => row.decisions[0].reason))
     .toEqual(['unsupported-issue', 'unsupported-issue', 'member-final-column', 'unmapped-status'])
-  expect(view.changedRows).toHaveLength(50)
+  expect(view.changedRows).toHaveLength(0)
+  expect(view.allRows.slice(150).map(row => row.decisions[0].outcome)).toEqual(Array(50).fill('unresolved'))
   expect(view.canLock).toBe(false)
   for (const [path, cursors] of [
     [sourcePath, [undefined, '50', '100', '150']],

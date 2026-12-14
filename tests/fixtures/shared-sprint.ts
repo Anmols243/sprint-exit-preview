@@ -1,6 +1,6 @@
 import type { TrustedEvidence } from '../../src/jira/capture'
 import type { JiraGet } from '../../src/jira/transport'
-import type { Capture } from '../../src/preview/types'
+import type { Capture, Prediction } from '../../src/preview/types'
 
 export const selection = { activeSprintId: '107', boardIds: ['21', '22'], destinationSprintId: '108' } as const
 
@@ -16,6 +16,30 @@ export const fixtureCapture: Capture = {
     { id: '21', label: 'Mobile', filterId: '41', columns: [['1', '2'], ['3']], memberIds: ['10001', '10003'] },
     { id: '22', label: 'All Engineering', filterId: '42', columns: [['1', '2'], ['3']], memberIds: ['10001', '10002', '10003'] },
   ],
+}
+
+// Immutable pre-SXQ snapshot for testing history independently of today's predictor.
+export const legacyPrediction: Prediction = {
+  changedIds: ['10002'], unresolvedIds: [],
+  rows: [
+    { issue: fixtureCapture.issues[0], decisions: [
+      { boardId: '21', member: true, outcome: 'destination', reason: 'member-earlier-column' },
+      { boardId: '22', member: true, outcome: 'destination', reason: 'member-earlier-column' },
+    ] },
+    { issue: fixtureCapture.issues[1], decisions: [
+      { boardId: '21', member: false, outcome: 'backlog', reason: 'off-board-unfinished' },
+      { boardId: '22', member: true, outcome: 'destination', reason: 'member-earlier-column' },
+    ] },
+    { issue: fixtureCapture.issues[2], decisions: [
+      { boardId: '21', member: true, outcome: 'complete', reason: 'member-final-column' },
+      { boardId: '22', member: true, outcome: 'complete', reason: 'member-final-column' },
+    ] },
+  ],
+}
+
+export const fullCapture: Capture = {
+  ...fixtureCapture,
+  boards: [{ ...fixtureCapture.boards[0], memberIds: fixtureCapture.boards[1].memberIds }, fixtureCapture.boards[1]],
 }
 
 const agile = '/rest/agile/1.0'
@@ -63,7 +87,7 @@ export function jira(scenario = 'default', calls: Array<[string, Readonly<Record
   const hierarchy = scenario === 'issue-type-hierarchy'
   const outsideIssue = issue(10004, '1', '32')
   const issues = [
-    issue(10001), issue(10002, '1', '31', hierarchy ? '51' : '50'),
+    issue(10001), issue(10002, '1', scenario === 'all-members' ? '30' : '31', hierarchy ? '51' : '50'),
     issue(10003, '3', '30', hierarchy ? '52' : '50'),
   ]
   let filterReads = 0
@@ -150,6 +174,7 @@ export function jira(scenario = 'default', calls: Array<[string, Readonly<Record
       return ok(tokenPage([issues[2]], scenario === 'repeated-page-token' ? 'opaque token+/=' : undefined))
     }
     if (path === software + '/board/21/sprint/107/issue') {
+      if (scenario === 'all-members') return ok(tokenPage(issues))
       if (scenario === 'ambiguous-empty-board' || scenario === 'verified-empty-board') return ok(tokenPage([]))
       if (scenario === 'board-status-conflicts-with-sprint-read') return ok(tokenPage([issue(10001, '3'), issues[2]]))
       if (scenario === 'board-project-conflicts-with-filter') return ok(tokenPage([issues[0], issues[2], outsideIssue]))

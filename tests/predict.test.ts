@@ -8,11 +8,11 @@ it('predicts each demo issue on both close paths', () => {
 
   expect(outcomes).toEqual([
     ['10001', 'destination', 'destination'],
-    ['10002', 'backlog', 'destination'],
+    ['10002', 'unresolved', 'destination'],
     ['10003', 'complete', 'complete'],
   ])
-  expect(result.changedIds).toEqual(['10002'])
-  expect(result.unresolvedIds).toEqual([])
+  expect(result.changedIds).toEqual([])
+  expect(result.unresolvedIds).toEqual(['10002'])
   expect(result.rows[1].decisions.map(decision => decision.reason))
     .toEqual(['off-board-unfinished', 'member-earlier-column'])
 })
@@ -69,7 +69,7 @@ it('preserves the requested board order and sorts a copy of the issues by ID', (
   expect(issues.map(issue => issue.id)).toEqual(['10003', '10002', '10001'])
   expect(result.rows[1].decisions).toEqual([
     { boardId: '9007199254740993', member: true, outcome: 'destination', reason: 'member-earlier-column' },
-    { boardId: '9007199254740992', member: false, outcome: 'backlog', reason: 'off-board-unfinished' },
+    { boardId: '9007199254740992', member: false, outcome: 'unresolved', reason: 'off-board-unfinished' },
   ])
-  expect(result.changedIds).toEqual(['10002'])
+  expect(result.changedIds).toEqual([])
 })

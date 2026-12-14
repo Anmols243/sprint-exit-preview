@@ -6,7 +6,7 @@ import { kvs } from '@forge/kvs'
 import { predict } from '../src/preview/predict'
 import type { Capture } from '../src/preview/types'
 import { jiraGetAsCaller, type JiraGet } from '../src/jira/transport'
-import { fixtureCapture, jira, selection, trustedEvidence } from './fixtures/shared-sprint'
+import { legacyPrediction, fullCapture, fixtureCapture, jira, selection, trustedEvidence } from './fixtures/shared-sprint'
 
 vi.mock('@forge/kvs', () => ({ kvs: { get: vi.fn(), set: vi.fn() } }))
 
@@ -34,13 +34,13 @@ const sameNameDifferentSprintIdCapture: Capture = {
 }
 
 function setup(caseName: string, override?: JiraGet) {
-  const reviewedHash = fingerprint(fixtureCapture)
+  const reviewedHash = fingerprint(fullCapture)
   const snapshot: Snapshot = {
-    id: 'preview-1', owner: 'owner-1', savedAt, inputHash: reviewedHash,
-    capture: fixtureCapture, prediction: predict(fixtureCapture), maxVisibleIssues: 200,
+    id: 'preview-1', owner: 'owner-1', savedAt, inputHash: fingerprint(fixtureCapture),
+    capture: fixtureCapture, prediction: legacyPrediction, maxVisibleIssues: 200,
   }
   const repo = { get: vi.fn(async (_key: string) => snapshot), put: vi.fn(async (_key: string, _value: Snapshot) => {}) }
-  const fixtureGet = jira()
+  const fixtureGet = jira('all-members')
   const get: JiraGet = override ?? (async (path, query) => {
     if (path === '/rest/api/3/search/jql' && caseName === 'saved-issue-no-longer-visible') {
       return { status: 200, body: { issues: [{ id: '10001', key: 'TEAM-10001' }, { id: '10002', key: 'TEAM-10002' }], isLast: true } }
@@ -185,8 +185,14 @@ test('does not send saved issue IDs to Jira when the owner or stored issue ID is
   expect(get).not.toHaveBeenCalled()
 })
 
+test('does not present a legacy off-board prediction as fresh for an active sprint', async () => {
+  const { service } = reopening()
+  expect(await service.open('owner-1', 'preview-1')).toEqual({ state: 'incomplete', reasons: ['unresolved-issues'] })
+})
+
 test('only returns an active snapshot when the current capture matches the locked hash', async () => {
-  const { get, service } = reopening()
+  const { get, service, repo, snapshot } = reopening({ scenario: 'all-members' })
+  repo.get.mockResolvedValueOnce({ ...snapshot, capture: fullCapture, inputHash: fingerprint(fullCapture), prediction: predict(fullCapture) })
   expect(await service.open('owner-1', 'preview-1')).toMatchObject({ state: 'fresh' })
   expect(get.mock.calls.some(([path]) => path.endsWith('/sprint/107/issue'))).toBe(true)
   const changed = reopening({ scenario: 'outside-both-boards' })
@@ -195,7 +201,7 @@ test('only returns an active snapshot when the current capture matches the locke
 
 test('accepts exactly 240 KiB and rejects one extra UTF-8 byte before writing', async () => {
   let suffix = ''
-  const { get } = reopening()
+  const { get } = reopening({ scenario: 'all-members' })
   const { service, repo, reviewedHash } = setup('default', async (path, query) => {
     const response = await get(path, query)
     if (path !== '/rest/agile/1.0/board/21') return response
@@ -231,9 +237,9 @@ function invoke(handler: typeof resolvers.handler, functionKey: string, payload:
 }
 
 test('only accepts validated ID and hash fields and reads owner from trusted Forge request context', async () => {
-  const { get } = reopening()
+  const { get } = reopening({ scenario: 'all-members' })
   const handler = resolvers.makeHandler({ get, now: () => savedAt, newId: () => 'preview-2', evidence: trustedEvidence() })
-  const reviewedHash = fingerprint(fixtureCapture)
+  const reviewedHash = fingerprint(fullCapture)
   vi.mocked(kvs.set).mockResolvedValue(undefined)
   vi.mocked(kvs.set).mockClear()
   vi.mocked(kvs.get).mockClear()
@@ -271,10 +277,10 @@ test('resolver sends only render fields for ready, validated partial, and reauth
   })
   expect(JSON.stringify(closed)).not.toMatch(/"capture"|"owner"|"filterId"|"memberIds"|"inputHash"|TEAM-10001/)
 
-  const ready = resolvers.makeHandler({ ...deps, get: jira() })
+  const ready = resolvers.makeHandler({ ...deps, get: jira('all-members') })
   expect(await invoke(ready, 'review', selection, 'owner-1')).toEqual({
-    state: 'ready', selection, boardLabels: ['Mobile', 'All Engineering'], prediction: predict(fixtureCapture),
-    reviewedHash: fingerprint(fixtureCapture),
+    state: 'ready', selection, boardLabels: ['Mobile', 'All Engineering'], prediction: predict(fullCapture),
+    reviewedHash: fingerprint(fullCapture),
   })
 
   const partial = resolvers.makeHandler({ ...deps, get: jira('issue-type-hierarchy') })
@@ -303,6 +309,10 @@ test('splits large saved previews into searches with at most 50 reconciled issue
       return { ...fixtureCapture.issues[0], id, key: 'TEAM-' + id }
     }),
   }
+  capture.boards = [
+    { ...capture.boards[0], memberIds: capture.issues.map(issue => issue.id) },
+    { ...capture.boards[1], memberIds: capture.issues.map(issue => issue.id) },
+  ]
   const batches: string[][] = []
   const { service, repo, snapshot } = setup('default', async (path, query) => {
     if (path !== searchPath) return get(path, query)

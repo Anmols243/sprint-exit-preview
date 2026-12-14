@@ -323,6 +323,9 @@ export function makeSnapshotService({ get, repo, now, newId, evidence, validateC
         if (invalidCapture) return invalidCapture
         if (fingerprint(current.capture) !== snapshot.inputHash) return stale
 
+        // Older locks may contain a backlog prediction that current evidence cannot support.
+        if (predict(current.capture).unresolvedIds.length) return { state: 'incomplete', reasons: ['unresolved-issues'] }
+
         const [first, second] = current.capture.boards
         const currentKeys = new Map(current.capture.issues.map(issue => [issue.id, issue.key]))
         return { state: 'fresh', snapshot: currentPresentation(snapshot, selection, [first.label, second.label], currentKeys, current.capture) }

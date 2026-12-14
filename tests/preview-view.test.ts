@@ -9,7 +9,7 @@ import type { ChoiceInput } from '../src/jira/capture'
 import { predict } from '../src/preview/predict'
 import type { Capture, ChoiceResult } from '../src/preview/types'
 import type { ObservationView, RecordVerificationReply } from '../src/verification/record'
-import { fixtureCapture } from './fixtures/shared-sprint'
+import { legacyPrediction, fixtureCapture } from './fixtures/shared-sprint'
 
 const statusBridge = vi.hoisted(() => ({ message: '' }))
 vi.mock('@forge/bridge', () => {
@@ -37,7 +37,7 @@ const demoReply = {
   state: 'ready',
   selection: fixtureCapture.selection,
   boardLabels: ['Mobile', 'All Engineering'],
-  prediction: predict(fixtureCapture),
+  prediction: legacyPrediction,
   reviewedHash: 'a'.repeat(64),
 } satisfies ReviewReply
 
@@ -69,7 +69,8 @@ test('exposes validated unresolved rows without permitting a lock', () => {
   })
 
   expect(view.state).toBe('incomplete')
-  expect(view.changedRows.map(row => row.issue.id)).toEqual(['10002'])
+  expect(view.changedRows).toEqual([])
+  expect(view.allRows[1].decisions.map(decision => decision.outcome)).toEqual(['unresolved', 'destination'])
   expect(view.allRows[2].decisions.map(decision => decision.outcome)).toEqual(['unresolved', 'unresolved'])
   expect(view.canLock).toBe(false)
 })
@@ -228,8 +229,8 @@ test('shows zero differences after locking and reopening only complete predictio
   ]
   const reviewed: ReviewReply[] = [zeroReply, {
     state: 'incomplete', reasons: ['unresolved-issues'], partial: predict({
-      ...zeroCapture,
-      issues: zeroCapture.issues.map(issue => issue.id === '10001' ? { ...issue, hasRelevantSubtasks: true } : issue),
+      ...fixtureCapture,
+      issues: fixtureCapture.issues.map(issue => issue.id === '10001' ? { ...issue, hasRelevantSubtasks: true } : issue),
     }),
   }, { state: 'incomplete', reasons: ['page-failed'] }]
   mockedInvoke.mockImplementation((method, payload) => {
@@ -274,9 +275,11 @@ test('shows zero differences after locking and reopening only complete predictio
     await click('Review comparison')
     expect(message()).toBe('Incomplete')
     expect(announcements()).toEqual([
-      'Incomplete. Some issues have unsupported types, subtasks, or status evidence. Review the affected rows and resolve their limitations in Jira before trying again.',
+      'Incomplete. Check board membership, issue types, subtasks and status mappings in Jira. Review again before locking.',
     ])
     expect(tables()[0].props.caption).toBe('All validated rows')
+    const decision = tables()[0].props.rows[1].cells[2].content
+    expect(decision.props.decision).toMatchObject({ member: false, outcome: 'unresolved', reason: 'off-board-unfinished' })
     expect(zeroIsVisible()).toBe(false)
     expect(button('Lock preview').props.isDisabled).toBe(true)
 

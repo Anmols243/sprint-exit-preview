@@ -1,16 +1,15 @@
 import { expect, test, vi } from 'vitest'
 import api from '@forge/api'
 import type { JiraGet } from '../src/jira/transport'
-import { predict } from '../src/preview/predict'
 import { fingerprint, type Snapshot } from '../src/previews/snapshots'
 import { compareOutcomes, type CloseEvidence } from '../src/verification/compare'
 import { jiraVerificationGet, makeVerificationRepo, makeVerificationService, type VerificationObservation } from '../src/verification/record'
-import { fixtureCapture, jira } from './fixtures/shared-sprint'
+import { legacyPrediction, fixtureCapture, jira } from './fixtures/shared-sprint'
 
 const snapshot: Snapshot = {
   id: 'preview-1', owner: 'owner-1', savedAt: fixtureCapture.capturedAt,
   inputHash: fingerprint(fixtureCapture), capture: fixtureCapture,
-  prediction: predict(fixtureCapture), maxVisibleIssues: 200,
+  prediction: legacyPrediction, maxVisibleIssues: 200,
 }
 
 const stableEvidence: CloseEvidence = {

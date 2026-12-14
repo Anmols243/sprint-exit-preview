@@ -355,16 +355,16 @@ it('reviews the modeled SER split through the standard resolver and rejects its 
   expect(reads).not.toContain('/rest/software/1.0/sprint/5260/issue')
   const reviewed = await callSerResolver('review') as ReviewReply
   expect(reviewed).toMatchObject({
-    state: 'ready', reviewedHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-    prediction: { changedIds: ['9012'], unresolvedIds: [] },
+    state: 'incomplete', partial: { changedIds: [], unresolvedIds: ['9012'] },
   })
-  if (reviewed.state !== 'ready') throw new Error('Modeled SER needs a valid prior review')
-  expect(reviewed.prediction.rows.map(row => row.issue.key)).toEqual(['SER-1', 'SER-2', 'SER-3'])
+  expect(toPreviewView(reviewed).allRows.map(row => row.issue.key)).toEqual(['SER-1', 'SER-2', 'SER-3'])
+  const prior = await capturePreview(jiraGetAsCaller(), serSelection, { destinationFromCallerReads: true })
+  if (prior.state !== 'ready') throw new Error('Expected complete membership reads')
 
   modelSerJira({}, true)
   const afterEdit = await callSerResolver('review') as ReviewReply
   expect(afterEdit).toMatchObject({ state: 'ready', prediction: { changedIds: [], unresolvedIds: [] } })
-  expect(await callSerResolver('lock', { selection: serSelection, reviewedHash: reviewed.reviewedHash }))
+  expect(await callSerResolver('lock', { selection: serSelection, reviewedHash: fingerprint(prior.capture) }))
     .toEqual({ state: 'stale', reason: 'inputs-changed' })
   expect(kvs.set).not.toHaveBeenCalled()
 })
@@ -473,9 +473,10 @@ const siteBColumns = [
 
 function siteBFixture(overrides: Record<string, { body?: unknown; status?: number }> = {}, selected = siteBSelection as {
   boardIds: readonly [string, string]; activeSprintId: string; destinationSprintId: string
-}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'], allIssuesOnMobile = false,
+}, { issueProject = {}, originBoardId = 180, doneKeys = ['SXB-3'], allIssuesOnMobile = false, mobileBoardId = '181',
   issueIdentities = [[74011, 'SXB-1'], [74013, 'SXB-2'], [74018, 'SXB-3']],
 }: {
+  mobileBoardId?: string
   issueIdentities?: readonly (readonly [number, string])[]
   issueProject?: Record<string, string>; originBoardId?: number; doneKeys?: readonly string[]; allIssuesOnMobile?: boolean
 } = {}) {
@@ -508,7 +509,7 @@ function siteBFixture(overrides: Record<string, { body?: unknown; status?: numbe
           ? 'project = SXB AND labels = sprint-exit-mobile ORDER BY Rank ASC'
           : 'project = SXB ORDER BY Rank ASC',
       }],
-      ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === '181' && !allIssuesOnMobile ? [issues[0], issues[2]] : issues)],
+      ['/rest/software/1.0/board/' + id + issuePath, issuePage(id === mobileBoardId && !allIssuesOnMobile ? [issues[0], issues[2]] : issues)],
     ] as const
   })
   const responses = new Map<string, unknown>([
@@ -646,6 +647,35 @@ it.each([
     expect(await invoke('open', { id: saved.id })).toMatchObject({ state: 'fresh', selection: selected })
   },
 )
+
+it('SXQ-6: refuses an off-board carryover prediction even with a valid pre-fix review hash', async () => {
+  const selected = { boardIds: ['26', '25'], activeSprintId: '30', destinationSprintId: '31' } as const
+  // Recorded selection, keys and memberships. Internal issue/project/filter IDs are synthetic.
+  const project = { ...siteBProject, key: 'SXQ', style: 'classic', projectTypeKey: 'software' }
+  const identities = [[605, 'SXQ-5'], [606, 'SXQ-6'], [607, 'SXQ-7']] as const
+  siteBFixture({
+    '/rest/agile/1.0/board/26/project/full': { body: [project] },
+    '/rest/agile/1.0/board/25/project/full': { body: [project] },
+    '/rest/api/3/project/10202': { body: project },
+    '/rest/api/3/filter/51': { body: { id: 51, jql: 'project = SXQ AND labels = sprint-exit-mobile ORDER BY Rank ASC' } },
+    '/rest/api/3/filter/52': { body: { id: 52, jql: 'project = SXQ ORDER BY Rank ASC' } },
+  }, selected, { originBoardId: 25, mobileBoardId: '26', issueIdentities: identities, doneKeys: ['SXQ-7'] })
+  const result = await capturePreview(jiraGetAsCaller(), selected, { destinationFromCallerReads: true })
+  if (result.state !== 'ready') throw new Error(JSON.stringify(result))
+  expect(result.capture.boards.map(board => board.memberIds)).toEqual([['605', '607'], ['605', '606', '607']])
+  const invoke = (functionKey: string, payload: unknown) => handler(
+    { context: {}, call: { functionKey, payload } }, { principal: { accountId: 'qa-caller' } },
+  )
+  vi.mocked(kvs.set).mockClear()
+  const reply = await invoke('review', selected) as ReviewReply
+  const view = toPreviewView(reply)
+  const locked = await invoke('lock', { selection: selected, reviewedHash: fingerprint(result.capture) })
+  expect.soft(view).toMatchObject({ state: 'incomplete', canLock: false })
+  expect.soft(view.allRows[1].decisions.map(d => d.outcome)).toEqual(['unresolved', 'destination'])
+  expect.soft(reply).not.toHaveProperty('reviewedHash')
+  expect.soft(locked).toEqual({ state: 'incomplete', reasons: ['unresolved-issues'] })
+  expect(kvs.set).not.toHaveBeenCalled()
+})
 
 it('returns only Jira-read numeric fixture membership after verifying Site B', async () => {
   siteBFixture()
@@ -942,13 +972,13 @@ it('refuses a fixture preview for any other destination or an empty trusted acco
 })
 
 it('uses the exact live fixture proof to review, lock and reopen under the trusted owner in development', async () => {
-  siteBFixture()
+  siteBFixture({}, siteBSelection, { allIssuesOnMobile: true })
   vi.mocked(kvs.set).mockClear()
   const reviewed = await callSiteBPreview('review') as { reviewedHash: string }
   expect(reviewed).toMatchObject({
     state: 'ready',
     reviewedHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-    prediction: { changedIds: ['74013'], unresolvedIds: [] },
+    prediction: { changedIds: [], unresolvedIds: [] },
   })
   const locked = await callSiteBPreview('lock', {
     selection: siteBSelection, reviewedHash: reviewed.reviewedHash, owner: 'forged-owner',
@@ -964,7 +994,7 @@ it('uses the exact live fixture proof to review, lock and reopen under the trust
   try {
     const opened = await callSiteBPreview('open', { id: locked.id })
     expect(opened).toMatchObject({
-      state: 'fresh', id: locked.id, selection: siteBSelection, prediction: { changedIds: ['74013'] },
+      state: 'fresh', id: locked.id, selection: siteBSelection, prediction: { changedIds: [] },
     })
     expect(JSON.stringify(opened)).not.toMatch(/"capture"|"owner"|"inputHash"|"memberIds"/)
     expect(await callSiteBPreview('open', { id: locked.id, owner: 'fixture-caller' }, siteBInstall, 'other-caller')).toEqual({
@@ -987,7 +1017,7 @@ it('uses the exact live fixture proof to review, lock and reopen under the trust
     } })
     expect(await callSiteBPreview('open', { id: locked.id })).toEqual({ state: 'unavailable', reason: 'access' })
 
-    siteBFixture({}, siteBSelection, { doneKeys: ['SXB-1', 'SXB-3'] })
+    siteBFixture({}, siteBSelection, { allIssuesOnMobile: true, doneKeys: ['SXB-1', 'SXB-3'] })
     expect(await callSiteBPreview('open', { id: locked.id })).toEqual({
       state: 'incomplete', reasons: ['destination-unverified'],
     })
@@ -1030,12 +1060,12 @@ it('reviews verified full membership as Ready with zero changes and can lock', a
 
 
 it('reports a reviewed status change as stale at lock without saving an unverified fixture', async () => {
-  siteBFixture()
+  siteBFixture({}, siteBSelection, { allIssuesOnMobile: true })
   vi.mocked(kvs.set).mockClear()
   const reviewed = await callSiteBPreview('review') as ReviewReply
   if (reviewed.state !== 'ready') throw new Error('Baseline review must be ready')
 
-  siteBFixture({}, siteBSelection, { doneKeys: ['SXB-1', 'SXB-3'] })
+  siteBFixture({}, siteBSelection, { allIssuesOnMobile: true, doneKeys: ['SXB-1', 'SXB-3'] })
   expect(await callSiteBPreview('review')).toEqual({ state: 'incomplete', reasons: ['destination-unverified'] })
   expect(await callSiteBPreview('lock', { selection: siteBSelection, reviewedHash: reviewed.reviewedHash }))
     .toEqual({ state: 'stale', reason: 'inputs-changed' })
@@ -1047,7 +1077,7 @@ const secondFixtureIssues = [[66404, 'SXB-5'], [66405, 'SXB-6'], [66406, 'SXB-7'
 const secondFixtureVariable = 'SITE_B_SECOND_FIXTURE'
 const secondFixtureRegistration = '5210:5211:66404:66405:66406'
 
-it('offers only the registered second pair for its active sprint and can review and lock it', async () => {
+it('offers only the registered second pair for its active sprint but cannot lock its excluded issue', async () => {
   const boards = ['181', '180'].map(id => ({ id, name: 'Fixture board ' + id, type: 'scrum' }))
   siteBFixture({
     '/rest/agile/1.0/board': { body: { startAt: 0, isLast: true, values: boards } },
@@ -1062,11 +1092,10 @@ it('offers only the registered second pair for its active sprint and can review 
       boardIds: secondSelection.boardIds, activeSprintId: secondSelection.activeSprintId,
     })).toMatchObject({ state: 'ready', futureSprints: [{ id: '5211' }] })
     const reviewed = await callSiteBPreview('review', secondSelection) as ReviewReply
-    expect(reviewed).toMatchObject({ state: 'ready', prediction: { changedIds: ['66405'], unresolvedIds: [] } })
-    if (reviewed.state !== 'ready') throw new Error('Second fixture must be ready')
-    expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: reviewed.reviewedHash }))
-      .toMatchObject({ state: 'locked' })
-    expect(kvs.set).toHaveBeenCalledTimes(1)
+    expect(reviewed).toMatchObject({ state: 'incomplete', partial: { changedIds: [], unresolvedIds: ['66405'] } })
+    expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: '0'.repeat(64) }))
+      .toEqual({ state: 'incomplete', reasons: ['unresolved-issues'] })
+    expect(kvs.set).not.toHaveBeenCalled()
   } finally {
     vi.unstubAllEnvs()
   }
@@ -1080,7 +1109,7 @@ it.each([
   }, secondFixtureIssues, { state: 'incomplete', reasons: ['membership-unverified'] },
     { state: 'incomplete', reasons: ['membership-unverified'] }],
   ['unexpected sprint member', {}, [[66404, 'SXB-5'], [66407, 'SXB-8'], [66406, 'SXB-7']],
-    { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, { state: 'stale', reason: 'inputs-changed' }],
+    { state: 'incomplete', reasons: ['fixture-membership-mismatch'] }, { state: 'incomplete', reasons: ['unresolved-issues'] }],
 ] as const)('withholds all second-fixture preview details for %s',
   async (_label, overrides, issueIdentities, expectedReview, expectedLock) => {
     vi.mocked(kvs.set).mockClear()
@@ -1088,11 +1117,11 @@ it.each([
     try {
       siteBFixture({}, secondSelection, { issueIdentities: secondFixtureIssues, doneKeys: ['SXB-7'] })
       const reviewed = await callSiteBPreview('review', secondSelection) as ReviewReply
-      if (reviewed.state !== 'ready') throw new Error('Second fixture baseline must be ready')
+      expect(reviewed).toMatchObject({ state: 'incomplete', partial: { unresolvedIds: ['66405'] } })
 
       siteBFixture(overrides, secondSelection, { issueIdentities, doneKeys: ['SXB-7'] })
       expect(await callSiteBPreview('review', secondSelection)).toEqual(expectedReview)
-      expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: reviewed.reviewedHash }))
+      expect(await callSiteBPreview('lock', { selection: secondSelection, reviewedHash: '0'.repeat(64) }))
         .toEqual(expectedLock)
       expect(kvs.set).not.toHaveBeenCalled()
     } finally {

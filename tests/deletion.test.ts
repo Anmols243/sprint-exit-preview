@@ -4,14 +4,13 @@ import { expect, test, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import { makePreviewHandlers } from '../src/index'
 import { fingerprint, makeSnapshotService, type Snapshot } from '../src/previews/snapshots'
-import { predict } from '../src/preview/predict'
-import { fixtureCapture, jira } from './fixtures/shared-sprint'
+import { legacyPrediction, fixtureCapture, jira } from './fixtures/shared-sprint'
 
 vi.mock('@forge/kvs', () => ({ kvs: { get: vi.fn(), set: vi.fn(), delete: vi.fn() } }))
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 function setup() {
   const snapshot: Snapshot = { id: 'saved', owner: 'owner', savedAt: fixtureCapture.capturedAt,
-    inputHash: fingerprint(fixtureCapture), capture: fixtureCapture, prediction: predict(fixtureCapture), maxVisibleIssues: 200 }
+    inputHash: fingerprint(fixtureCapture), capture: fixtureCapture, prediction: legacyPrediction, maxVisibleIssues: 200 }
   const key = 'preview:' + hash('owner') + ':saved'
   const prefix = 'verification:' + hash(JSON.stringify(['owner', 'saved']))
   const records = new Map<string, unknown>([[key, snapshot], ['unrelated', { ...snapshot, id: 'other-preview' }]])

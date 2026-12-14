@@ -91,7 +91,7 @@ function incompleteMessage(reasons: readonly string[]): string {
     return 'The Jira board filter or columns changed. Review the original board setup before relying on verification.'
   }
   if (reasons.includes('unresolved-issues')) {
-    return 'Some issues have unsupported types, subtasks, or status evidence. Review the affected rows and resolve their limitations in Jira before trying again.'
+    return 'Check board membership, issue types, subtasks and status mappings in Jira. Review again before locking.'
   }
   if (reasons.includes('issue-limit')) return 'A comparison can review up to 200 visible issues. Choose a smaller sprint.'
   if (reasons.includes('page-limit') || reasons.includes('snapshot-size-limit')) {
@@ -211,7 +211,10 @@ function DecisionCell({ decision }: { decision: Decision }) {
   return (
     <Stack space="space.050">
       <Text><Strong>{outcomes[decision.outcome]}</Strong></Text>
-      <Text>{decision.member ? 'On board' : 'Outside board'} · {reasons[decision.reason]}</Text>
+      <Text>{decision.member ? 'On board' : 'Outside board'} · {
+        decision.reason === 'off-board-unfinished' && decision.outcome === 'unresolved'
+          ? 'The board filter alone cannot tell whether this issue will move to the backlog or the destination sprint.'
+          : reasons[decision.reason]}</Text>
     </Stack>
   )
 }

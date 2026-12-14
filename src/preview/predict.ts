@@ -15,9 +15,10 @@ function decide(issue: Issue, board: BoardEvidence): Decision {
       : { ...evidence, outcome: 'unresolved', reason: 'off-board-final-column' }
   }
 
+  // Board membership alone cannot distinguish backlog from carryover for excluded work.
   return member
     ? { ...evidence, outcome: 'destination', reason: 'member-earlier-column' }
-    : { ...evidence, outcome: 'backlog', reason: 'off-board-unfinished' }
+    : { ...evidence, outcome: 'unresolved', reason: 'off-board-unfinished' }
 }
 
 export function predict(capture: Capture): Prediction {
