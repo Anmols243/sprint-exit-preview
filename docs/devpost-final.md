@@ -44,7 +44,7 @@ Install as a Jira site administrator on a disposable site. Follow the quick star
 
 Sprint Exit requires Jira Software with company-managed Scrum.
 
-Sprint Exit covers one shared active sprint, two accessible company-managed Scrum boards in one project, and one verified future destination. It requires matching status mappings and filters based on project equality, with optional single-label equality and Rank sorting. It checks up to 200 supported standard issues the caller can see. Same-name destinations are outside the supported scope. If Jira presents indistinguishable choices, rename a future sprint before closing. [Open evidence in the repository](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#gate-audit-and-open-work)
+Sprint Exit covers one shared active sprint, two accessible company-managed Scrum boards in one project, and one verified future destination. It requires matching status mappings and filters based on project equality, with optional single-label equality and Rank sorting. It checks up to 200 supported standard issues the caller can see. If a completed issue has a status mapped to the final column but is outside either board's filter, the app marks that board's outcome **Unresolved** and disables **Lock preview**. Same-name destinations are outside the supported scope. If Jira presents indistinguishable choices, rename a future sprint before closing. [Open evidence in the repository](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#gate-audit-and-open-work)
 
 ## Privacy and owner deletion
 

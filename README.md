@@ -38,7 +38,7 @@ Open **Sprint Exit** from the sample project's navigation. [Follow the quick sta
 
 Results cover only the issues your account can see. A preview cannot establish whether hidden work exists. Reopening a saved preview checks access again and suppresses saved details when access is lost.
 
-Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. Changes after review require a fresh comparison.
+Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. If a completed issue has a status mapped to the final column but is outside either board's filter, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**. Changes after review require a fresh comparison.
 
 Same-name future-sprint destinations are outside the supported scope. If Jira's native close dialog shows indistinguishable options, keep the active sprint open. Rename one of the future sprints so the intended destination has a unique name, then refresh the preview and confirm the destination before closing.
 
