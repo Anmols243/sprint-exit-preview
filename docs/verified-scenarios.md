@@ -1,5 +1,7 @@
 # Verified scenarios
 
+The rows below describe historical builds. The [2026-12-14 QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14) records four later v3.6.0 mismatches and the local guard they support.
+
 This page summarizes the [native results ledger](native-results.md). Entries span several recorded builds. “Reported pass” means the ledger supplies a verdict. Where the ledger has no observed issue sets, the table labels the counts as planned. Counts are destination / backlog / completed and exclude existing destination anchors.
 
 ## Recorded Jira exercises

@@ -18,9 +18,9 @@ The minimatch follow-up mentioned in the snapshot was subsequently completed loc
 
 ﻿# Sprint Exit Preview for Jira
 
-Sprint Exit compares how closing the same Jira Cloud sprint from two Scrum boards could affect the issues the caller can see. It uses each board's issue membership and ordered status mappings to predict which issues would move to the selected future sprint, return to backlog, or count as complete. Unsupported and ambiguous outcomes remain unresolved.
+Sprint Exit previews whether both Jira boards include the work expected in the next sprint, records supported expectations, and verifies results after native Jira closure. The [latest decision](#local-carryover-guard-2026-12-14) distinguishes the local candidate from the deployed v3.6.0 build.
 
-## Current status
+## Historical v3.3.0 checkpoint
 
 - Production v3.3.0 was deployed from `c61b815b24cc2ff5732b4178bcb644781effb629`. It supports comparison, review, locking, reauthorized reopening, and verification after native Jira closure. The standard resolver derives destination eligibility from caller-visible Jira evidence for supported single-project filters. Both company-managed Scrum boards must have matching ordered status mappings and share the selected sprint IDs. Previews support at most 200 visible issues. Unsupported or ambiguous inputs fail closed.
 - Native outcomes matched both historical Site B close paths, and saved predictions replayed Pending to Match. Subsequent SER production checks covered destination eligibility, stale lock refusal, and zero differences. The full release evaluation remains incomplete.
@@ -83,3 +83,21 @@ Forge deployed `5e0fcfc740890330b525ff4869307f981475856b` to production at 12:31
 `git diff 5051b1e 5e0fcfc -- src manifest.yml` shows changes only in `src/frontend/index.tsx`. It restores UTF-8 separators, an apostrophe, and an ellipsis in the verification UI, and uses the restored separator to split the operator-confirmed report reference. The manifest and scopes are unchanged.
 
 **Fresh-site verification** — Not yet recorded.
+
+
+## Local carryover guard (2026-12-14)
+
+Production v3.6.0 predicted backlog for an unfinished issue excluded from Mobile. A recorded disposable QA close showed SXQ-6 in selected future sprint ID 31. Arlo then reported four fresh QA closes on v3.6.0. Each used a labelled unfinished issue, a Done issue, an anchor in the future sprint, and one unlabelled unfinished issue excluded from Mobile. The operator closed from Mobile and explicitly selected the future sprint each time.
+
+| Case | Source sprint origin | Future sprint origin | Excluded issue | v3.6.0 prediction | Reported Jira outcome |
+| --- | --- | --- | --- | --- | --- |
+| Task | All Engineering | All Engineering | SQA-4 | Backlog | Future sprint 34 |
+| Story | All Engineering | All Engineering | SQB-4 | Backlog | Future sprint 37 |
+| Task | Mobile | Mobile | SQC-4 | Backlog | Future sprint 40 |
+| Task | All Engineering | Mobile | SQD-4 | Backlog | Future sprint 45 |
+
+The four fresh outcomes and QA cleanup are from Arlo's report. The SXQ result is separately backed by the recorded QA clip and still. Earlier Site B trials include a Mobile close where an excluded issue went to backlog and an All Engineering close where an equivalent issue moved forward. The newer runs do not isolate the reason for the different Jira outcomes. The tested issue types and sprint origin arrangements all produced carryover. [Earlier paired outcomes](native-results.md#predicted-and-observed-issue-sets)
+
+The local candidate starting at `9a4a8b1` keeps the guard. It uses Jira's membership and status mapping evidence to mark the excluded board's outcome **Unresolved**, return **Incomplete**, and refuse new locks. The other board can still show **Move to destination sprint** for an unfinished member. An older ambiguous active snapshot cannot reopen as fresh. Closed snapshots retain their original predictions for verification. The guard has local test coverage. The live closures above used the production build, which predates the guard. [Predictor](../src/preview/predict.ts) | [Snapshot service](../src/previews/snapshots.ts) | [Regression test](../tests/jira-capture.test.ts)
+
+For live acceptance of the guarded build, use a disposable site and record an excluded issue returning **Incomplete** with locking disabled. Include the issue on both boards, review again, lock the complete preview, close in Jira, and compare the settled verification result with Jira's observed issue outcomes. Report the build actually installed.

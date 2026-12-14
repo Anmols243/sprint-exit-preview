@@ -1,5 +1,7 @@
 # Sprint Exit quick start
 
+> These instructions describe the local carryover guard. Production v3.6.0 predates it. For release status, see the [evidence ledger](release-evidence.md#local-carryover-guard-2026-12-14).
+
 Use a disposable Jira Software project and test data. You need a Jira site admin to install and a licensed user with access to the sample project, both boards, both filters, and all four sample issues. Use the same account to preview, lock, and reopen. The person who closes the sprint also needs permission to manage it.
 
 ## Supported scope
@@ -11,6 +13,7 @@ Use a disposable Jira Software project and test data. You need a Jira site admin
 | Matching ordered columns and mapped status IDs | Different column or status mappings |
 | One existing future sprint that Jira evidence verifies for both boards, with a distinct destination name | Missing, unverified, or same-name future destinations |
 | Up to 200 caller-visible standard issues with supported status and subtask evidence | Larger comparisons, hidden issues, or unsupported issue types, subtasks, or status evidence |
+| Locking a complete comparison when both boards include all reviewed issues | Locking when either board excludes a reviewed issue |
 
 ## Try the sample
 
@@ -21,7 +24,7 @@ Use a disposable Jira Software project and test data. You need a Jira site admin
    - Open the three-dot menu on each board and choose the option to configure it. In the column settings, verify **To Do**, **In Progress**, and **Done** in the same order, with the same Jira statuses mapped to each column. Sprint Exit returns **Incomplete** when the mappings differ. **Expect** both boards to open for the licensed user. [Jira board settings](https://support.atlassian.com/jira-software-cloud/docs/configure-a-company-managed-board/)
 3. **Start the sample sprint.** On All Engineering, create **Judge Shared Active** and add the three active Tasks from the table below. Start the sprint. **Expect** All Engineering to show all three Tasks and Mobile to show only the two labeled Tasks.
 4. **Create the next sprint.** On All Engineering, create **Judge Shared Next**, using a unique name, and add the separate labeled anchor Task below. Leave this sprint in the future. **Expect** both boards to show the next sprint. On each board's active-sprint view, select **Judge Shared Active** by name to reveal the sprint completion button. Open the dialog, check that the selector for moving open work items offers **Judge Shared Next**, then cancel. If either dialog omits it, check the anchor label and board access before continuing. [Jira sprint completion](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/)
-5. **Preview.** Open Sprint Exit from the project navigation. Check the more menu if it is hidden. Choose Mobile and All Engineering as the closing boards and Judge Shared Active as the **Shared active sprint**. In **Destination sprint**, choose Judge Shared Next, the same future sprint you checked in Jira's selector for moving open work items. Select **Review comparison**. **Expect** **Ready to lock** and one changed issue. **API unfinished** is predicted to return to the backlog from Mobile and move to Judge Shared Next from All Engineering.
+5. **Preview.** Open Sprint Exit from the project navigation. Check the more menu if it is hidden. Choose Mobile and All Engineering as the closing boards and Judge Shared Active as the **Shared active sprint**. In **Destination sprint**, choose Judge Shared Next, the same future sprint you checked in Jira's selector for moving open work items. Select **Review comparison**. **Expect** **Incomplete** and a disabled **Lock preview**. In the validated rows, **API unfinished** is **Unresolved** from Mobile and **Move to destination sprint** from All Engineering. Mobile?s filter excludes the issue.
 6. **Edit and review again.** In Jira, add `sprint-exit-mobile` to **API unfinished**. Click outside the label field and confirm the label still appears before returning to Sprint Exit. Select **Review comparison** again. **Expect** **No visible issue changes destination.** Both paths now predict that the two unfinished Tasks move forward and Mobile done stays complete.
 7. **Lock.** Select **Lock preview** and save the displayed preview ID. **Expect** **Preview locked**. If the preview is stale or incomplete, review again while the sprint is still open.
 8. **Close in Jira.** On Mobile, select Judge Shared Active by name and open its sprint completion dialog. In Jira's selector for moving open work items, choose Judge Shared Next, the same future sprint you locked as **Destination sprint** in Sprint Exit. Confirm the close only for this disposable sprint. **Expect** Jira to close the active sprint, move the two unfinished Tasks to Judge Shared Next, and leave Mobile done completed. The anchor was already in Judge Shared Next.
@@ -48,7 +51,7 @@ Use standard Tasks without subtasks. If Jira shows indistinguishable destination
 
 ## Limitations
 
-If a completed issue has a status mapped to the final column but is outside either board's filter, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**.
+If an issue is outside either board's filter, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**. Board membership alone cannot establish where Jira moves excluded work.
 
 ## Remove a saved preview
 

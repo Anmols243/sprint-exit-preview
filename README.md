@@ -2,17 +2,13 @@
 
 [![CI](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml/badge.svg)](https://github.com/Anmols243/sprint-exit-preview/actions/workflows/ci.yml)
 
-Before closing a shared sprint in one Jira project, compare how two company-managed Scrum boards would send visible issues to a future sprint, return them to the backlog, or count them as complete. Sprint Exit highlights issues whose expected destination changes with the closing board and shows the evidence behind each outcome.
+Before closing a shared sprint, check whether both Jira boards include the work you expect to carry forward. Sprint Exit compares visible issues against each board's membership and status mappings, flags outcomes it cannot determine, and checks saved expectations against Jira after the close.
 
-## Board comparison
-
-![Sprint Exit compares two Jira boards. Demo issue SXS-2 would return to the backlog from Mobile and move to the destination sprint from All Engineering.](docs/images/board-comparison.png)
-
-*Screenshot from a disposable Jira demo project.*
+> This README describes the local carryover guard. Production v3.6.0 predates it. For release status, see the [evidence ledger](docs/release-evidence.md#local-carryover-guard-2026-12-14).
 
 ## How it works
 
-1. **Preview.** Select two closing boards, their shared active sprint, and an eligible future destination. Review the changed issues first, then the complete visible comparison.
+1. **Preview.** Select two closing boards, their shared active sprint, and an eligible future destination. Review each issue's membership and expected outcome on both boards. Incomplete comparisons show the validated rows when available.
 2. **Lock.** Save the reviewed prediction. Sprint Exit checks the current Jira inputs again and refuses to lock a stale or incomplete comparison.
 3. **Verify.** Close the sprint in Jira's native interface, reopen the saved preview, and compare its prediction with caller-visible Jira evidence. Verification stays pending until two complete observations agree. Settled mismatches remain visible.
 
@@ -33,12 +29,13 @@ Open **Sprint Exit** from the sample project's navigation. [Follow the quick sta
 | Matching ordered columns and mapped status IDs | Different column or status mappings |
 | One existing future sprint that Jira evidence verifies for both boards, with a distinct destination name | Missing, unverified, or same-name future destinations |
 | Up to 200 caller-visible standard issues with supported status and subtask evidence | Larger comparisons, hidden issues, or unsupported issue types, subtasks, or status evidence |
+| Locking a complete comparison when both boards include all reviewed issues | Locking when either board excludes a reviewed issue |
 
 ## Limitations
 
 Results cover only the issues your account can see. A preview cannot establish whether hidden work exists. Reopening a saved preview checks access again and suppresses saved details when access is lost.
 
-Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. If a completed issue has a status mapped to the final column but is outside either board's filter, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**. Changes after review require a fresh comparison.
+Unsupported issue types, relevant subtasks, unmapped statuses, ambiguous membership, or incomplete reads can prevent a complete prediction and block locking. If an issue is outside either board's filter, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**. Board membership alone cannot establish where Jira moves excluded work. Changes after review require a fresh comparison.
 
 Same-name future-sprint destinations are outside the supported scope. If Jira's native close dialog shows indistinguishable options, keep the active sprint open. Rename one of the future sprints so the intended destination has a unique name, then refresh the preview and confirm the destination before closing.
 

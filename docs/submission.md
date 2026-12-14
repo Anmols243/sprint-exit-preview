@@ -1,18 +1,18 @@
 # Devpost submission draft
 
-Keep the source links while reviewing. Replace the installation and video placeholders in Devpost only.
+Local candidate copy. Use after deploying the carryover guard and passing the disposable walkthrough on that build. Replace the installation and video placeholders in Devpost only.
 
 ## Tagline
 
-Preview where Jira issues will go before you close a shared sprint. [README](../README.md#how-it-works)
+Spot board coverage gaps before closing a shared Jira sprint. [README](../README.md#how-it-works)
 
 ## Features and functionality
 
-Two boards can share a sprint but show different work. Sprint Exit compares what Jira is expected to send to the selected future sprint, return to the backlog, or count as complete. It puts issues with different outcomes first and explains them using board membership and status mappings. [Predictor](../src/preview/predict.ts) · [Project page](../src/frontend/index.tsx)
+Two boards can share a sprint and show different work. Sprint Exit compares caller-visible issue membership and status mappings for both boards. It shows the expected carryover and completion of supported work. It marks off-board outcomes **Unresolved** and blocks locking. [Predictor](../src/preview/predict.ts) | [Project page](../src/frontend/index.tsx)
 
 Review the comparison and lock it before closing the sprint. The app rechecks the reviewed inputs before saving and checks Jira access again when reopening. Close the sprint in Jira, then compare the saved prediction with observed outcomes. Verification stays Pending until two consecutive complete observations agree. [Snapshot service](../src/previews/snapshots.ts) · [Verification resolver](../src/verification/record.ts) · [Judge walkthrough](quick-start.md#try-the-sample)
 
-The recorded gate exercised separate closes from Mobile and All Engineering. In the paired cases, the equivalent unfinished API task went to the backlog from Mobile and to the selected future sprint from All Engineering. Both sets matched their locked predictions. Other recorded scenarios and limits are listed separately. [Native outcome sets](native-results.md#predicted-and-observed-issue-sets) · [Verified scenarios](verified-scenarios.md)
+Two earlier Site B development closes matched their locked predictions. On four later production v3.6.0 QA closes, Jira moved the excluded issue to the selected future sprint despite the backlog prediction. The candidate blocks that lock, with local regression coverage. [Earlier outcomes](native-results.md#predicted-and-observed-issue-sets) | [QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14)
 
 ## How this project meets the main technology requirement
 
@@ -28,7 +28,7 @@ Apps for Software Teams. The project addresses a Jira Software sprint-close deci
 
 **Signed installation link:** [PASTE SIGNED PRODUCTION INSTALLATION LINK IN DEVPOST]
 
-Install as a Jira site administrator on a disposable site. Use the [quick start](quick-start.md) to create the sample project, boards, and sprints. A licensed caller with access to the sample can preview, lock, and reopen. Close the disposable sprint in Jira using an account with sprint permissions, then compare the verification result against Jira's destination, backlog, and completed work. [Prerequisites and walkthrough](quick-start.md#try-the-sample) · [Full judge setup](judge-setup.md)
+Install as a Jira site administrator on a disposable site. Follow the quick start to see the excluded issue block locking. Make the sample issue visible on both boards, review again, and lock. Close the disposable sprint from Mobile in Jira, reopen the preview, and compare the verification with Jira. [Quick start](quick-start.md#try-the-sample) | [Full judge setup](judge-setup.md)
 
 ## Supported scope
 
@@ -40,9 +40,9 @@ The app stores the caller's account ID, Jira metadata, predictions, verification
 
 ## Known limitations
 
-The app can assess only caller-visible Jira evidence. Unsupported issue evidence, ambiguous membership, or incomplete reads can prevent locking. Same-name destination choices are excluded. Rename a future sprint before attempting a close if Jira presents indistinguishable choices. [Limitations](../README.md#limitations) · [Excluded cases](verified-scenarios.md#excluded-from-supported-scope)
+The app can assess only caller-visible Jira evidence. An issue excluded from either board blocks locking. Unsupported issue evidence or incomplete reads can also prevent locking. Same-name destination choices are excluded. Rename a future sprint before attempting a close if Jira presents indistinguishable choices. [Limitations](../README.md#limitations) · [Excluded cases](verified-scenarios.md#excluded-from-supported-scope)
 
-The ledger still lists live pagination-failure evidence, an independent-site cold-admin trial, benchmark and incumbent checks, production UI deletion, hosted lock recovery, Jira screen-reader playback, and phone-width layout as open. [Test plan](testing.md#open-questions) · [Gate audit](native-results.md#gate-audit-and-open-work) · [Release evidence](release-evidence.md#production-v350--2026-12-13)
+Live acceptance of the guarded build remains open. Other open checks are recorded in the ledger, including hosted lock recovery, live pagination failure, screen-reader playback, phone-width layout, and independent administrator and benchmark trials. [Test plan](testing.md#open-questions) | [Gate audit](native-results.md#gate-audit-and-open-work)
 
 ## Before submitting
 

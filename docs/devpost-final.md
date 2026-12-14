@@ -1,28 +1,32 @@
 # Sprint Exit Preview for Jira
 
+<!-- Local candidate copy. Use after deploying the carryover guard and passing the disposable walkthrough on that build. -->
+
 ## Tagline
 
-See where Jira issues will go before you close a shared sprint.
+Spot board coverage gaps before closing a shared Jira sprint.
 
 ## Problem and audience
 
-Sprint Exit is for Scrum leads and Jira admins who run several boards on one sprint. When those boards show different sets of work, the board used to close the sprint can change where an unfinished issue goes. A ticket the team planned to carry into the next sprint can silently land in the backlog instead. Once work falls into the backlog, it is easy to miss, and the team has to find it and replan it by hand.
+Sprint Exit is for Scrum leads and Jira admins who use several boards for one sprint. A board filter can hide work that is still part of the sprint. That makes it easy to overlook an issue when reviewing what should carry forward. Sprint Exit compares the boards before closing and gives the team a saved record to check against Jira afterward.
 
 ## Features and functionality
 
-- **Preview** compares two boards and shows which issues are expected to move to the future sprint, return to the backlog, or count as complete. Issues whose outcomes differ appear first, with the board membership and status mapping behind each result.
+- **Preview** compares issue membership and status mappings on two boards. It shows the expected carryover and completion of supported work. When a board excludes an issue, the preview shows **Unresolved** for that board and blocks locking.
 - **Lock** saves the reviewed prediction after rechecking its inputs. Close the sprint in Jira, then reopen the saved preview.
 - **Verify** compares the locked prediction with Jira's observed outcomes. The result stays Pending until two consecutive complete observations agree.
 
 ## How it differs
 
-Some Marketplace apps automate sprint closure and move work as part of closing. Sprint Exit predicts where each ticket will go before the close and verifies the result afterward. The Scrum lead still chooses the board and closes the sprint in Jira.
+Sprint Exit gives the Scrum lead a place to review board coverage, save supported expectations, and verify the outcome after closing in Jira. The app reads Jira with the caller's permissions and leaves sprint closure and issue edits to the operator.
 
-**Build with context. Ship with confidence.** Use the boards' actual membership and status mappings to choose a close path, then check the result against Jira.
+**Build with context. Ship with confidence.** Review the boards' actual membership and status mappings, then check the saved expectations against Jira.
 
 ## Evidence
 
-Closing from Mobile sent one issue to the selected future sprint, one to the backlog, and counted one as complete. Closing an equivalent sprint from All Engineering sent two issues to the selected future sprint, none to the backlog, and counted one as complete. All six observed issue outcomes matched the locked predictions across those two development trials. [Observed Jira outcomes](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#predicted-and-observed-issue-sets)
+In two earlier development trials, one issue moved to the selected sprint, one went to backlog, and one completed on the Mobile run. On the All Engineering run, two moved forward and one completed. Both trials matched their saved previews. [Earlier outcomes](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#predicted-and-observed-issue-sets)
+
+Four later QA closes using production v3.6.0 moved the excluded issue forward despite a backlog prediction in each case. The local regression tests cover the guard that blocks such a lock. [QA follow-up](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/release-evidence.md#local-carryover-guard-2026-12-14)
 
 The release closure matrix records ten reported passes. Per-case builds and observed issue sets are still pending in the ledger. [Release closure matrix](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#native-closure-matrix)
 
@@ -38,13 +42,13 @@ Apps for Software Teams
 
 Signed production installation link — [PASTE SIGNED INSTALLATION LINK HERE]
 
-Install as a Jira site administrator on a disposable site. Follow the quick start to create the sample project, boards, and sprints. Preview the two paths, make the sample change, review again, and lock the result. Close the sample sprint from Mobile in Jira, reopen the preview, and compare verification with what Jira shows. [Quick start](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/quick-start.md)
+Install as a Jira site administrator on a disposable site. Follow the quick start and confirm that the excluded issue blocks locking. Add the sample label to include the issue on both boards, review again, and lock the result. Close the sample sprint from Mobile in Jira, reopen the preview, and compare verification with what Jira shows. [Quick start](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/quick-start.md)
 
 ## Scope and limitations
 
 Sprint Exit requires Jira Software with company-managed Scrum.
 
-Sprint Exit covers one shared active sprint, two accessible company-managed Scrum boards in one project, and one verified future destination. It requires matching status mappings and filters based on project equality, with optional single-label equality and Rank sorting. It checks up to 200 supported standard issues the caller can see. If a completed issue has a status mapped to the final column but is outside either board's filter, the app marks that board's outcome **Unresolved** and disables **Lock preview**. Same-name destinations are outside the supported scope. If Jira presents indistinguishable choices, rename a future sprint before closing. [Open evidence in the repository](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#gate-audit-and-open-work)
+Sprint Exit covers one shared active sprint, two accessible company-managed Scrum boards in one project, and one verified future destination. It requires matching status mappings and filters based on project equality, with optional single-label equality and Rank sorting. It checks up to 200 supported standard issues the caller can see. If either board excludes an issue, Sprint Exit marks that board's outcome **Unresolved** and disables **Lock preview**. Same-name destinations are outside the supported scope. If Jira presents indistinguishable choices, rename a future sprint before closing. [Open evidence in the repository](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#gate-audit-and-open-work)
 
 ## Privacy and owner deletion
 

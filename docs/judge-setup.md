@@ -1,5 +1,7 @@
 # Sprint Exit judge setup
 
+> These instructions describe the local carryover guard. Production v3.6.0 predates it. For release status, see the [evidence ledger](release-evidence.md#local-carryover-guard-2026-12-14).
+
 Use the [quick start](quick-start.md) for the sample walkthrough and supported scope. The detailed protocol below records a reproducibility trial. [Historical scaffold and trial notes](archive/judge-setup-history.md).
 
 ## Before starting
@@ -13,13 +15,13 @@ Same-name future-sprint destinations are outside the supported scope. If Jira's 
 
 ## Install and create the sample
 
-Start the **15-minute setup timer** before opening the signed link. Stop it when the verified production build is installed and the sample yields a Ready baseline for the licensed caller. Include installation, configuration, and any retries in elapsed time.
+Start the **15-minute setup timer** before opening the signed link. Stop it when the verified production build is installed and the licensed caller sees the expected **Incomplete** baseline with the excluded issue marked **Unresolved**. Include installation, configuration, and any retries in elapsed time.
 
 1. Open the signed link as the site admin and select the button to get the app. Use the site picker to select the disposable site's hostname and select Jira if asked which product to install into. Review the requested permissions and confirm with the installation button. Check the version in the site's connected apps and record it. [Atlassian installation guide](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
 2. Create a company-managed Scrum project with key `SXJ`, or substitute an unused key throughout the filters. Use two Scrum boards with saved, shared filters. **All Engineering** uses `project = SXJ ORDER BY Rank ASC`. **Mobile** uses `project = SXJ AND labels = sprint-exit-mobile ORDER BY Rank ASC`. In each filter's permissions, grant viewer access to the licensed caller or a group they belong to if they do not already have access. Confirm both filters open as that caller and stay visible to them through lock and reopen. For each board, use the plus menu next to the project to create a Scrum board, then select its existing saved filter in the advanced options. You can also create a Scrum board from an existing saved filter in the all-boards list. Confirm both boards open for the caller. [Jira filter permissions](https://support.atlassian.com/jira-software-cloud/docs/manage-filters/) · [Board creation](https://support.atlassian.com/jira-software-cloud/docs/create-a-board-based-on-filters/)
 3. On each board, open the three-dot menu, choose the board configuration option, and check the column settings. Verify that both boards have **To Do**, **In Progress**, and **Done** in the same order, with identical status mappings and Done as the final column. Sprint Exit returns **Incomplete** if the mappings differ. [Jira board settings](https://support.atlassian.com/jira-software-cloud/docs/configure-a-company-managed-board/) On All Engineering, create **Judge Shared Active** with exactly three standard Tasks and no subtasks. Add **Mobile unfinished** in To Do with the `sprint-exit-mobile` label, **API unfinished** in To Do with no Mobile label, and **Mobile done** in Done with the Mobile label. Start the sprint.
 4. Create **Judge Shared Next** on All Engineering. Add a separate To Do Task with the Mobile label to make the future sprint visible on both boards. Keep that anchor in the future sprint. Record both board IDs and both sprint IDs. In each board's active-sprint view, select the active sprint's name to reveal the completion button. Open the dialog, confirm that the selector for moving open work items offers the exact future sprint, then cancel. [Jira sprint completion](https://support.atlassian.com/jira-software-cloud/docs/complete-a-sprint/)
-5. As the licensed caller, open Sprint Exit from the sample project's navigation. If it is hidden, check the more menu. Choose Mobile and All Engineering as the two closing boards. Select the **Shared active sprint** and confirm that **Destination sprint** is the same future sprint offered in Jira's selector for moving open work items. Select **Review comparison**. At baseline, **API unfinished** should be the changed destination, with backlog from Mobile and the chosen future sprint from All Engineering. The Mobile unfinished Task should go to the future sprint on both paths and the Done Task should remain completed. Record the baseline and stop the timer at **Ready to lock**. If the review is blocked, record the displayed state and reason, elapsed setup time, and the last successful step.
+5. As the licensed caller, open Sprint Exit from the sample project's navigation. If it is hidden, check the more menu. Choose Mobile and All Engineering as the two closing boards. Select the **Shared active sprint** and confirm that **Destination sprint** is the same future sprint offered in Jira's selector for moving open work items. Select **Review comparison**. Expect **Incomplete**. **API unfinished** should be **Unresolved** from Mobile and **Move to destination sprint** from All Engineering. The Mobile unfinished Task should show the future sprint on both paths and the Done Task should show **Stay completed** on both. Record this baseline, confirm **Lock preview** is disabled, and stop the setup timer. If Jira inputs cannot be read, record the displayed reason and last successful step.
 
 ## Change, refresh, lock, close, and verify
 
@@ -33,7 +35,7 @@ Start the **under-five-minute exercise timer** immediately before editing one is
 
 Ask the administrator these questions after the exercise and record their answers in their own words.
 
-1. Before the edit, which issue had different outcomes between the two closing boards, and what did each board predict for it?
+1. Which issue was **Unresolved** from Mobile before the edit, and why did that block the lock?
 2. What does the app's visibility limit mean for this comparison?
 
 ## Record the trial
