@@ -1,6 +1,6 @@
 # Sprint Exit Preview for Jira
 
-<!-- Complete the disposable production walkthrough on v3.7.0 before submitting. -->
+<!-- Keep the signed judge link private. Insert it only in the submission. -->
 
 ## Tagline
 
@@ -23,6 +23,8 @@ Sprint Exit gives the Scrum lead a place to review board coverage, save supporte
 **Build with context. Ship with confidence.** Review the boards' actual membership and status mappings, then check the saved expectations against Jira.
 
 ## Evidence
+
+The QA operator installed production v3.7.0 using the judge link. The operator reported that locking was disabled for the excluded issue. After the label was added, the comparison could be locked. Following closure in Jira, verification went from **Pending** to **Match**. [Production walkthrough](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/release-evidence.md#production-v370)
 
 In two earlier development trials, one issue moved to the selected sprint, one went to backlog, and one completed on the Mobile run. On the All Engineering run, two moved forward and one completed. Both trials matched their saved previews. [Earlier outcomes](https://github.com/Anmols243/sprint-exit-preview/blob/main/docs/native-results.md#predicted-and-observed-issue-sets)
 

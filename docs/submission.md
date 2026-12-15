@@ -1,6 +1,6 @@
 # Devpost submission draft
 
-Production v3.7.0 is deployed. Complete the disposable production walkthrough before submitting. Replace the installation and video placeholders in Devpost only.
+The QA operator reported a successful production v3.7.0 walkthrough using the judge link. Replace the installation and video placeholders in Devpost only.
 
 ## Tagline
 
@@ -42,7 +42,7 @@ The app stores the caller's account ID, Jira metadata, predictions, verification
 
 The app can assess only caller-visible Jira evidence. An issue excluded from either board blocks locking. Unsupported issue evidence or incomplete reads can also prevent locking. Same-name destination choices are excluded. Rename a future sprint before attempting a close if Jira presents indistinguishable choices. [Limitations](../README.md#limitations) · [Excluded cases](verified-scenarios.md#excluded-from-supported-scope)
 
-The guarded QA build passed the [disposable walkthrough](release-evidence.md#guarded-qa-acceptance-2026-12-15). The [production deployment](release-evidence.md#production-v370) still needs a fresh installation check. Other open checks are recorded in the ledger, including hosted lock recovery, live pagination failure, screen-reader playback, phone-width layout, and independent administrator and benchmark trials. [Test plan](testing.md#open-questions) | [Gate audit](native-results.md#gate-audit-and-open-work)
+The guarded QA build passed the [disposable walkthrough](release-evidence.md#guarded-qa-acceptance-2026-12-15). The operator also reported a pass on [production v3.7.0](release-evidence.md#production-v370). Other open checks are recorded in the ledger, including hosted lock recovery, live pagination failure, screen-reader playback, phone-width layout, and independent administrator and benchmark trials. [Test plan](testing.md#open-questions) | [Gate audit](native-results.md#gate-audit-and-open-work)
 
 ## Before submitting
 

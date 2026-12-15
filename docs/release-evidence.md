@@ -118,4 +118,13 @@ When a board excludes unfinished work, the comparison marks that outcome **Unres
 
 The [excluded-ticket regression](../tests/jira-capture.test.ts) and [legacy lock regression](../tests/snapshots.test.ts) failed against the previous production source and passed against this release. A clean install, typecheck, 233 tests across 11 files, status build, Chromium status test and production Forge lint passed. Both npm audits still report six moderate findings rooted in `css-what`. See the [dependency risk assessment](native-results.md).
 
-**Production installation and walkthrough pending.** The [development walkthrough](#guarded-qa-acceptance-2026-12-15) used the same application source. Verify the signed distribution link and installed version on an approved disposable site, then follow the [quick start](quick-start.md) through exclusion, label correction, lock, native closure and two consistent verification reads. Record the observed results separately.
+### Production walkthrough on the QA site
+
+**PASS, reported by the QA operator on 2026-12-15.** The operator installed production v3.7.0 on the QA site using the existing judge link.
+
+1. The comparison showed **Incomplete** and the excluded issue showed **Unresolved**. Locking was disabled.
+2. After adding the label, the operator saw **Ready**, locked the preview and closed the sprint in Jira.
+3. Verification showed **Pending**, then **Match**.
+4. The operator cleaned up the fixture and left the production app installed.
+
+The [development walkthrough](#guarded-qa-acceptance-2026-12-15) used the same application source. This production result covers the reported QA site and fixture. Independent administrator testing remains open.

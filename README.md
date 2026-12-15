@@ -4,7 +4,7 @@
 
 Before closing a shared sprint, check whether both Jira boards include the work you expect to carry forward. Sprint Exit compares visible issues against each board's membership and status mappings, flags outcomes it cannot determine, and checks saved expectations against Jira after the close.
 
-> Production v3.7.0 includes the carryover guard. The walkthrough passed in development. Verification on a fresh production installation is pending. [Release evidence](docs/release-evidence.md#production-v370)
+> The QA operator installed production v3.7.0 using the judge link and reported a successful walkthrough from **Incomplete** to **Match**. [Release evidence](docs/release-evidence.md#production-v370)
 
 ## How it works
 

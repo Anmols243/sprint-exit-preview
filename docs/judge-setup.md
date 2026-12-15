@@ -1,6 +1,6 @@
 # Sprint Exit judge setup
 
-> Production v3.7.0 includes the carryover guard. The walkthrough passed in development. Verification on a fresh production installation is pending. [Release evidence](release-evidence.md#production-v370)
+> The QA operator installed production v3.7.0 using the judge link and reported a successful walkthrough from **Incomplete** to **Match**. [Release evidence](release-evidence.md#production-v370)
 
 Use the [quick start](quick-start.md) for the sample walkthrough and supported scope. The detailed protocol below records a reproducibility trial. [Historical scaffold and trial notes](archive/judge-setup-history.md).
 

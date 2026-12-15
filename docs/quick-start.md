@@ -1,6 +1,6 @@
 # Sprint Exit quick start
 
-> Production v3.7.0 includes the carryover guard. The walkthrough passed in development. Verification on a fresh production installation is pending. [Release evidence](release-evidence.md#production-v370)
+> The QA operator installed production v3.7.0 using the judge link and reported a successful walkthrough from **Incomplete** to **Match**. [Release evidence](release-evidence.md#production-v370)
 
 Use a disposable Jira Software project and test data. You need a Jira site admin to install and a licensed user with access to the sample project, both boards, both filters, and all four sample issues. Use the same account to preview, lock, and reopen. The person who closes the sprint also needs permission to manage it.
 
