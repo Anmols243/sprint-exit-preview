@@ -100,4 +100,12 @@ The four fresh outcomes and QA cleanup are from Arlo's report. The SXQ result is
 
 The local candidate starting at `9a4a8b1` keeps the guard. It uses Jira's membership and status mapping evidence to mark the excluded board's outcome **Unresolved**, return **Incomplete**, and refuse new locks. The other board can still show **Move to destination sprint** for an unfinished member. An older ambiguous active snapshot cannot reopen as fresh. Closed snapshots retain their original predictions for verification. The guard has local test coverage. The live closures above used the production build, which predates the guard. [Predictor](../src/preview/predict.ts) | [Snapshot service](../src/previews/snapshots.ts) | [Regression test](../tests/jira-capture.test.ts)
 
-For live acceptance of the guarded build, use a disposable site and record an excluded issue returning **Incomplete** with locking disabled. Include the issue on both boards, review again, lock the complete preview, close in Jira, and compare the settled verification result with Jira's observed issue outcomes. Report the build actually installed.
+For live acceptance of the guarded production build, use a disposable site and record an excluded issue returning **Incomplete** with locking disabled. Include the issue on both boards, review again, lock the complete preview, close in Jira, and compare the settled verification result with Jira's observed issue outcomes. Report the build actually installed.
+
+## Guarded QA acceptance (2026-12-15)
+
+The QA operator reported **PASS** on a disposable Jira site using Forge development v2.0.0 from commit `86a096c609b79efddaab9d505f4fef5e0bb79906`.
+
+- Mobile excluded the unlabeled issue. The comparison showed **Unresolved** and **Incomplete**, with locking disabled.
+- After adding the label, the comparison returned **Ready** and the preview was locked. The operator closed the sprint in Jira to Sprint 2. Verification showed **Pending** and then **Match** after recheck.
+- The operator reported that the fixture was cleaned up and the QA app was left installed. This acceptance applies to the QA build. Production deployment and submission are separate gates.

@@ -4,7 +4,7 @@
 
 Before closing a shared sprint, check whether both Jira boards include the work you expect to carry forward. Sprint Exit compares visible issues against each board's membership and status mappings, flags outcomes it cannot determine, and checks saved expectations against Jira after the close.
 
-> This README describes the local carryover guard. Production v3.6.0 predates it. For release status, see the [evidence ledger](docs/release-evidence.md#local-carryover-guard-2026-12-14).
+> This README describes the carryover guard tested in development v2.0.0. Production v3.6.0 predates it. See the [guarded QA results](docs/release-evidence.md#guarded-qa-acceptance-2026-12-15).
 
 ## How it works
 
