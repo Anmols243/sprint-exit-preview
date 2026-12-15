@@ -6,6 +6,8 @@ Before closing a shared sprint, check whether both Jira boards include the work 
 
 > The QA operator installed production v3.7.0 using the judge link and reported a successful walkthrough from **Incomplete** to **Match**. [Release evidence](docs/release-evidence.md#production-v370)
 
+[Watch the demo](https://youtu.be/mlgC7gETvc0)
+
 ## How it works
 
 1. **Preview.** Select two closing boards, their shared active sprint, and an eligible future destination. Review each issue's membership and expected outcome on both boards. Incomplete comparisons show the validated rows when available.
