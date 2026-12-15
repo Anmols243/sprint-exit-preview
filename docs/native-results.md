@@ -1,6 +1,6 @@
 # Native Jira comparison results
 
-The trials below record historical builds and their expectations at the time. See the [2026-12-14 QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14) for later v3.6.0 mismatches and the local change to off-board predictions. Use the [quick start](quick-start.md) for the local candidate walkthrough.
+The trials below record historical builds and their expectations at the time. See the [2026-12-14 QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14) for later v3.6.0 mismatches and the change to off-board predictions released in v3.7.0. Use the [quick start](quick-start.md) for the current walkthrough.
 
 The original Site B protocol used two equivalent disposable fixtures. It called for recording and locking predictions before the Jira operator closed each sprint. Add or edit one supported issue in either run and refresh before locking. Record decimal Jira IDs and UTC timestamps. Verify the observed destination, backlog, and completed sets independently in Jira. Record the verification source with each set.
 

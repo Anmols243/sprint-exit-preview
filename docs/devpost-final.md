@@ -1,6 +1,6 @@
 # Sprint Exit Preview for Jira
 
-<!-- Local candidate copy. Use after deploying the carryover guard and passing the disposable walkthrough on that build. -->
+<!-- Complete the disposable production walkthrough on v3.7.0 before submitting. -->
 
 ## Tagline
 

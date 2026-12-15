@@ -1,6 +1,6 @@
 # Devpost submission draft
 
-Guarded QA candidate copy. Use after deploying the carryover guard and passing the disposable walkthrough on that build. Replace the installation and video placeholders in Devpost only.
+Production v3.7.0 is deployed. Complete the disposable production walkthrough before submitting. Replace the installation and video placeholders in Devpost only.
 
 ## Tagline
 
@@ -12,7 +12,7 @@ Two boards can share a sprint and show different work. Sprint Exit compares call
 
 Review the comparison and lock it before closing the sprint. The app rechecks the reviewed inputs before saving and checks Jira access again when reopening. Close the sprint in Jira, then compare the saved prediction with observed outcomes. Verification stays Pending until two consecutive complete observations agree. [Snapshot service](../src/previews/snapshots.ts) · [Verification resolver](../src/verification/record.ts) · [Judge walkthrough](quick-start.md#try-the-sample)
 
-Two earlier Site B development closes matched their locked predictions. On four later production v3.6.0 QA closes, Jira moved the excluded issue to the selected future sprint despite the backlog prediction. The candidate blocks that lock, with local regression coverage. [Earlier outcomes](native-results.md#predicted-and-observed-issue-sets) | [QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14)
+Two earlier Site B development closes matched their locked predictions. On four later production v3.6.0 QA closes, Jira moved the excluded issue to the selected future sprint despite the backlog prediction. Production v3.7.0 blocks that lock, with local regression coverage. [Earlier outcomes](native-results.md#predicted-and-observed-issue-sets) | [QA follow-up](release-evidence.md#local-carryover-guard-2026-12-14)
 
 ## How this project meets the main technology requirement
 
@@ -42,7 +42,7 @@ The app stores the caller's account ID, Jira metadata, predictions, verification
 
 The app can assess only caller-visible Jira evidence. An issue excluded from either board blocks locking. Unsupported issue evidence or incomplete reads can also prevent locking. Same-name destination choices are excluded. Rename a future sprint before attempting a close if Jira presents indistinguishable choices. [Limitations](../README.md#limitations) · [Excluded cases](verified-scenarios.md#excluded-from-supported-scope)
 
-The guarded QA build passed the [disposable walkthrough](release-evidence.md#guarded-qa-acceptance-2026-12-15). Production deployment is a separate gate. Other open checks are recorded in the ledger, including hosted lock recovery, live pagination failure, screen-reader playback, phone-width layout, and independent administrator and benchmark trials. [Test plan](testing.md#open-questions) | [Gate audit](native-results.md#gate-audit-and-open-work)
+The guarded QA build passed the [disposable walkthrough](release-evidence.md#guarded-qa-acceptance-2026-12-15). The [production deployment](release-evidence.md#production-v370) still needs a fresh installation check. Other open checks are recorded in the ledger, including hosted lock recovery, live pagination failure, screen-reader playback, phone-width layout, and independent administrator and benchmark trials. [Test plan](testing.md#open-questions) | [Gate audit](native-results.md#gate-audit-and-open-work)
 
 ## Before submitting
 

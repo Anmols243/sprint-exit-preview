@@ -1,6 +1,6 @@
 # Sprint Exit judge setup
 
-> These instructions describe the carryover guard tested in development v2.0.0. Production v3.6.0 predates it. See the [guarded QA results](release-evidence.md#guarded-qa-acceptance-2026-12-15).
+> Production v3.7.0 includes the carryover guard. The walkthrough passed in development. Verification on a fresh production installation is pending. [Release evidence](release-evidence.md#production-v370)
 
 Use the [quick start](quick-start.md) for the sample walkthrough and supported scope. The detailed protocol below records a reproducibility trial. [Historical scaffold and trial notes](archive/judge-setup-history.md).
 

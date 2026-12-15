@@ -1,6 +1,6 @@
 # Sprint Exit quick start
 
-> These instructions describe the carryover guard tested in development v2.0.0. Production v3.6.0 predates it. See the [guarded QA results](release-evidence.md#guarded-qa-acceptance-2026-12-15).
+> Production v3.7.0 includes the carryover guard. The walkthrough passed in development. Verification on a fresh production installation is pending. [Release evidence](release-evidence.md#production-v370)
 
 Use a disposable Jira Software project and test data. You need a Jira site admin to install and a licensed user with access to the sample project, both boards, both filters, and all four sample issues. Use the same account to preview, lock, and reopen. The person who closes the sprint also needs permission to manage it.
 

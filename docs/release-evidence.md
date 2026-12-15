@@ -18,7 +18,7 @@ The minimatch follow-up mentioned in the snapshot was subsequently completed loc
 
 ﻿# Sprint Exit Preview for Jira
 
-Sprint Exit previews whether both Jira boards include the work expected in the next sprint, records supported expectations, and verifies results after native Jira closure. The [latest decision](#local-carryover-guard-2026-12-14) distinguishes the local candidate from the deployed v3.6.0 build.
+Sprint Exit previews whether both Jira boards include the work expected in the next sprint, records supported expectations, and verifies results after native Jira closure. See [production v3.7.0](#production-v370) for the current release and verification status.
 
 ## Historical v3.3.0 checkpoint
 
@@ -109,3 +109,13 @@ The QA operator reported **PASS** on a disposable Jira site using Forge developm
 - Mobile excluded the unlabeled issue. The comparison showed **Unresolved** and **Incomplete**, with locking disabled.
 - After adding the label, the comparison returned **Ready** and the preview was locked. The operator closed the sprint in Jira to Sprint 2. Verification showed **Pending** and then **Match** after recheck.
 - The operator reported that the fixture was cleaned up and the QA app was left installed. This acceptance applies to the QA build. Production deployment and submission are separate gates.
+
+## Production v3.7.0
+
+On 2026-12-15, Forge deployed [3e1f65d](https://github.com/Anmols243/sprint-exit-preview/commit/3e1f65d37b4222b62cf8d063267aca343cc30ee3) to production as v3.7.0. Deployment history recorded success at 14:46:59 UTC. The default index on `preview-write-lock` was ACTIVE after deployment. The package version remains 3.6.0. The manifest and scopes are unchanged from Forge v3.6.0.
+
+When a board excludes unfinished work, the comparison marks that outcome **Unresolved** and blocks locking. Reopening a legacy active preview with that uncertainty returns **Incomplete**. Closed previews retain their saved predictions for verification.
+
+The [excluded-ticket regression](../tests/jira-capture.test.ts) and [legacy lock regression](../tests/snapshots.test.ts) failed against the previous production source and passed against this release. A clean install, typecheck, 233 tests across 11 files, status build, Chromium status test and production Forge lint passed. Both npm audits still report six moderate findings rooted in `css-what`. See the [dependency risk assessment](native-results.md).
+
+**Production installation and walkthrough pending.** The [development walkthrough](#guarded-qa-acceptance-2026-12-15) used the same application source. Verify the signed distribution link and installed version on an approved disposable site, then follow the [quick start](quick-start.md) through exclusion, label correction, lock, native closure and two consistent verification reads. Record the observed results separately.
